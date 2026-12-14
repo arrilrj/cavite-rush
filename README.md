@@ -14,3 +14,6 @@ https://cavite-rush.vercel.app
 
 ## Usage
 Open index.html in your browser, or visit the live demo above. No installation needed.
+
+## Built With
+HTML, CSS, JavaScript and Three.js.
