@@ -6027,3 +6027,67 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           return false;
         }
 
+        // ---------- text sprites ----------
+        function labelSprite(text, bg, fg, h, attn) {
+          const c = document.createElement("canvas");
+          const g = c.getContext("2d");
+          const fs = 40;
+          g.font = `800 ${fs}px "Barlow Semi Condensed",sans-serif`;
+          const w = Math.ceil(g.measureText(text).width) + 36;
+          c.width = w;
+          c.height = 64;
+          g.font = `800 ${fs}px "Barlow Semi Condensed",sans-serif`;
+          g.fillStyle = bg;
+          g.beginPath();
+          g.moveTo(16, 4);
+          g.arcTo(w - 4, 4, w - 4, 60, 14);
+          g.arcTo(w - 4, 60, 4, 60, 14);
+          g.arcTo(4, 60, 4, 4, 14);
+          g.arcTo(4, 4, w - 4, 4, 14);
+          g.fill();
+          g.fillStyle = fg;
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.fillText(text, w / 2, 34);
+          const t = new THREE.CanvasTexture(c);
+          t.anisotropy = 4;
+          t.encoding = THREE.sRGBEncoding;
+          const m = new THREE.SpriteMaterial({
+            map: t,
+            sizeAttenuation: attn !== false,
+            depthTest: attn !== false,
+            fog: attn !== false,
+            transparent: true,
+          });
+          const s = new THREE.Sprite(m);
+          s.scale.set((h * w) / 64, h, 1);
+          if (attn === false) s.renderOrder = 10;
+          return s;
+        }
+        function buildLabels() {
+          for (const p of POI) {
+            const s = labelSprite(p.n, "rgba(20,32,44,.85)", "#fff", 5);
+            let [rd, ang] = [0, 0];
+            const seg = roadAt(p.x, p.y);
+            const w = seg ? seg.w : 30;
+            ang = seg ? Math.atan2(seg.by - seg.ay, seg.bx - seg.ax) : 0;
+            s.position.set(
+              p.x - Math.sin(ang) * (w / 2 + 8),
+              14,
+              p.y + Math.cos(ang) * (w / 2 + 8),
+            );
+            scene.add(s);
+            const pole = new THREE.Mesh(
+              new THREE.BoxGeometry(0.5, 11, 0.5),
+              new THREE.MeshLambertMaterial({ color: 0x2b3440 }),
+            );
+            pole.position.set(s.position.x, 5.5, s.position.z);
+            scene.add(pole);
+          }
+          for (const g of GAS) {
+            const s = labelSprite("⛽ GAS", "#2e7bd6", "#fff", 5);
+            s.position.set(g.x, 18, g.y);
+            scene.add(s);
+          }
+        }
+
