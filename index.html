@@ -2883,3 +2883,292 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           // cylinder along local axis ('x' or 'z'), smooth-ish (faceted) — used for wheels
           // smooth-shaded cylinder along 'x', 'y' or 'z'; r2 (optional) tapers the far end
           cyl(x, y, z, r, len, axis, col, n, r2) {
+            n = n || 12;
+            r2 = r2 ?? r;
+            const P = (a, s, rr) =>
+              axis === "x"
+                ? [x + s, y + Math.sin(a) * rr, z + Math.cos(a) * rr]
+                : axis === "y"
+                  ? [x + Math.cos(a) * rr, y + s, z + Math.sin(a) * rr]
+                  : [x + Math.cos(a) * rr, y + Math.sin(a) * rr, z + s];
+            const N = (a) =>
+              axis === "x"
+                ? [0, Math.sin(a), Math.cos(a)]
+                : axis === "y"
+                  ? [Math.cos(a), 0, Math.sin(a)]
+                  : [Math.cos(a), Math.sin(a), 0];
+            const h = len / 2,
+              ref = [x, y, z];
+            for (let i = 0; i < n; i++) {
+              const a0 = (i / n) * 6.2832,
+                a1 = ((i + 1) / n) * 6.2832,
+                p00 = P(a0, -h, r),
+                p10 = P(a1, -h, r),
+                p11 = P(a1, h, r2),
+                p01 = P(a0, h, r2),
+                n0 = N(a0),
+                n1 = N(a1);
+              const out = [
+                  (p00[0] + p11[0]) / 2 - x,
+                  (p00[1] + p11[1]) / 2 - y,
+                  (p00[2] + p11[2]) / 2 - z,
+                ],
+                cr = (u, v) => [
+                  u[1] * v[2] - u[2] * v[1],
+                  u[2] * v[0] - u[0] * v[2],
+                  u[0] * v[1] - u[1] * v[0],
+                ];
+              const e1 = [p10[0] - p00[0], p10[1] - p00[1], p10[2] - p00[2]],
+                e2 = [p11[0] - p00[0], p11[1] - p00[1], p11[2] - p00[2]],
+                fn = cr(e1, e2),
+                flip = fn[0] * out[0] + fn[1] * out[1] + fn[2] * out[2] < 0;
+              if (flip) {
+                this.pv(p00, n0, col);
+                this.pv(p11, n1, col);
+                this.pv(p10, n1, col);
+                this.pv(p00, n0, col);
+                this.pv(p01, n0, col);
+                this.pv(p11, n1, col);
+              } else {
+                this.pv(p00, n0, col);
+                this.pv(p10, n1, col);
+                this.pv(p11, n1, col);
+                this.pv(p00, n0, col);
+                this.pv(p11, n1, col);
+                this.pv(p01, n0, col);
+              }
+              for (const [s, rr] of [
+                [-h, r],
+                [h, r2],
+              ]) {
+                const cpt =
+                  axis === "x"
+                    ? [x + s, y, z]
+                    : axis === "y"
+                      ? [x, y + s, z]
+                      : [x, y, z + s];
+                this.tri(cpt, P(a0, s, rr), P(a1, s, rr), col, [
+                  ref[0] - (axis === "x" ? s : 0),
+                  ref[1] - (axis === "y" ? s : 0),
+                  ref[2] - (axis === "z" ? s : 0),
+                ]);
+              }
+            }
+          }
+          pv(p, n, col) {
+            this.p.push(p[0], p[1], p[2]);
+            this.n.push(n[0], n[1], n[2]);
+            this.c.push(LIN(col[0]), LIN(col[1]), LIN(col[2]));
+            this.u.push(0.01, 0.99);
+          }
+          // smooth ellipsoid (sx,sy,sz radii)
+          sph(x, y, z, sx, sy, sz, col, seg) {
+            seg = seg || 10;
+            const rows = Math.max(4, seg >> 1);
+            const V = (i, j) => {
+              const th = (i / rows) * Math.PI,
+                ph = (j / seg) * 6.2832,
+                nx = Math.sin(th) * Math.cos(ph),
+                ny = Math.cos(th),
+                nz = Math.sin(th) * Math.sin(ph);
+              const nl = Math.hypot(nx / sx, ny / sy, nz / sz) || 1;
+              return [
+                [x + nx * sx, y + ny * sy, z + nz * sz],
+                [nx / sx / nl, ny / sy / nl, nz / sz / nl],
+              ];
+            };
+            for (let i = 0; i < rows; i++)
+              for (let j = 0; j < seg; j++) {
+                const a = V(i, j),
+                  b = V(i + 1, j),
+                  c = V(i + 1, j + 1),
+                  d = V(i, j + 1);
+                this.pv(a[0], a[1], col);
+                this.pv(c[0], c[1], col);
+                this.pv(b[0], b[1], col);
+                this.pv(a[0], a[1], col);
+                this.pv(d[0], d[1], col);
+                this.pv(c[0], c[1], col);
+              }
+          }
+          // smooth tapered limb between two arbitrary points, with ball joints at both ends
+          limb(a, b, ra, rb, col, n) {
+            n = n || 10;
+            const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+              L = Math.hypot(d[0], d[1], d[2]) || 1,
+              dz = d.map((v) => v / L);
+            const cr = (p, q) => [
+                p[1] * q[2] - p[2] * q[1],
+                p[2] * q[0] - p[0] * q[2],
+                p[0] * q[1] - p[1] * q[0],
+              ],
+              nm = (v) => {
+                const l = Math.hypot(v[0], v[1], v[2]) || 1;
+                return v.map((x) => x / l);
+              };
+            const u = nm(cr(dz, Math.abs(dz[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
+              v = cr(dz, u),
+              R = (t) => [
+                u[0] * Math.cos(t) + v[0] * Math.sin(t),
+                u[1] * Math.cos(t) + v[1] * Math.sin(t),
+                u[2] * Math.cos(t) + v[2] * Math.sin(t),
+              ];
+            for (let i = 0; i < n; i++) {
+              const n0 = R((i / n) * 6.2832),
+                n1 = R(((i + 1) / n) * 6.2832),
+                p00 = a.map((x, k) => x + n0[k] * ra),
+                p10 = a.map((x, k) => x + n1[k] * ra),
+                p11 = b.map((x, k) => x + n1[k] * rb),
+                p01 = b.map((x, k) => x + n0[k] * rb);
+              const e1 = p10.map((x, k) => x - p00[k]),
+                e2 = p11.map((x, k) => x - p00[k]),
+                f = cr(e1, e2),
+                out = f[0] * n0[0] + f[1] * n0[1] + f[2] * n0[2] >= 0;
+              if (out) {
+                this.pv(p00, n0, col);
+                this.pv(p10, n1, col);
+                this.pv(p11, n1, col);
+                this.pv(p00, n0, col);
+                this.pv(p11, n1, col);
+                this.pv(p01, n0, col);
+              } else {
+                this.pv(p00, n0, col);
+                this.pv(p11, n1, col);
+                this.pv(p10, n1, col);
+                this.pv(p00, n0, col);
+                this.pv(p01, n0, col);
+                this.pv(p11, n1, col);
+              }
+            }
+            this.sph(a[0], a[1], a[2], ra, ra, ra, col, 8);
+            this.sph(b[0], b[1], b[2], rb, rb, rb, col, 8);
+          }
+          // append a THREE geometry (e.g. an extruded car body) with crease-angle smoothed normals
+          addGeo(geo, col, crease) {
+            const g = geo.index ? geo.toNonIndexed() : geo,
+              pa = g.attributes.position.array,
+              nv = pa.length / 3,
+              fn = new Float32Array(nv * 3),
+              cosC = Math.cos(((crease || 40) * Math.PI) / 180);
+            for (let f = 0; f < nv; f += 3) {
+              const ax = pa[f * 3],
+                ay = pa[f * 3 + 1],
+                az = pa[f * 3 + 2],
+                e1 = [
+                  pa[f * 3 + 3] - ax,
+                  pa[f * 3 + 4] - ay,
+                  pa[f * 3 + 5] - az,
+                ],
+                e2 = [
+                  pa[f * 3 + 6] - ax,
+                  pa[f * 3 + 7] - ay,
+                  pa[f * 3 + 8] - az,
+                ];
+              let n = [
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+              ];
+              const l = Math.hypot(...n) || 1;
+              n = n.map((v) => v / l);
+              for (let k = 0; k < 3; k++) fn.set(n, (f + k) * 3);
+            }
+            const groups = new Map(),
+              key = (i) =>
+                Math.round(pa[i * 3] * 200) +
+                "," +
+                Math.round(pa[i * 3 + 1] * 200) +
+                "," +
+                Math.round(pa[i * 3 + 2] * 200);
+            for (let i = 0; i < nv; i++) {
+              const k = key(i);
+              let a = groups.get(k);
+              if (!a) groups.set(k, (a = []));
+              a.push(i);
+            }
+            for (let i = 0; i < nv; i++) {
+              const grp = groups.get(key(i));
+              let sx = 0,
+                sy = 0,
+                sz = 0;
+              for (const j of grp) {
+                const d =
+                  fn[i * 3] * fn[j * 3] +
+                  fn[i * 3 + 1] * fn[j * 3 + 1] +
+                  fn[i * 3 + 2] * fn[j * 3 + 2];
+                if (d >= cosC) {
+                  sx += fn[j * 3];
+                  sy += fn[j * 3 + 1];
+                  sz += fn[j * 3 + 2];
+                }
+              }
+              const l = Math.hypot(sx, sy, sz) || 1;
+              this.pv(
+                [pa[i * 3], pa[i * 3 + 1], pa[i * 3 + 2]],
+                [sx / l, sy / l, sz / l],
+                col,
+              );
+            }
+          }
+          box(x, y, z, lx, ly, lz, col) {
+            const X = [x - lx / 2, x + lx / 2],
+              Y = [y - ly / 2, y + ly / 2],
+              Z = [z - lz / 2, z + lz / 2],
+              r = [x, y, z],
+              v = (i, j, k) => [X[i], Y[j], Z[k]];
+            this.quad(v(0, 0, 0), v(1, 0, 0), v(1, 1, 0), v(0, 1, 0), col, r);
+            this.quad(v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1), col, r);
+            this.quad(v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0), col, r);
+            this.quad(v(1, 0, 0), v(1, 0, 1), v(1, 1, 1), v(1, 1, 0), col, r);
+            this.quad(v(0, 1, 0), v(1, 1, 0), v(1, 1, 1), v(0, 1, 1), col, r);
+            this.quad(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1), col, r);
+          }
+          flatSeg(ax, ay, bx, by, w, h, col) {
+            const L = Math.hypot(bx - ax, by - ay);
+            if (L < 0.01) return;
+            const nx = ((-(by - ay) / L) * w) / 2,
+              ny = (((bx - ax) / L) * w) / 2;
+            const ref = [(ax + bx) / 2, h - 50, (ay + by) / 2];
+            this.quad(
+              [ax + nx, h, ay + ny],
+              [bx + nx, h, by + ny],
+              [bx - nx, h, by - ny],
+              [ax - nx, h, ay - ny],
+              col,
+              ref,
+            );
+          }
+          disc(x, y, r, h, col, n) {
+            n = n || 10;
+            const ref = [x, h - 50, y];
+            for (let i = 0; i < n; i++) {
+              const a0 = (i / n) * 6.2832,
+                a1 = ((i + 1) / n) * 6.2832;
+              this.tri(
+                [x, h, y],
+                [x + Math.cos(a0) * r, h, y + Math.sin(a0) * r],
+                [x + Math.cos(a1) * r, h, y + Math.sin(a1) * r],
+                col,
+                ref,
+              );
+            }
+          }
+          geo() {
+            const g = new THREE.BufferGeometry();
+            g.setAttribute(
+              "position",
+              new THREE.Float32BufferAttribute(this.p, 3),
+            );
+            g.setAttribute(
+              "normal",
+              new THREE.Float32BufferAttribute(this.n, 3),
+            );
+            g.setAttribute(
+              "color",
+              new THREE.Float32BufferAttribute(this.c, 3),
+            );
+            g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2));
+            g.computeBoundingSphere();
+            return g;
+          }
+        }
