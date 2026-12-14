@@ -1461,3 +1461,203 @@
         }
       }
     </style>
+
+    <canvas id="game" aria-label="First-person riding view"></canvas>
+    <div id="glare" aria-hidden="true"></div>
+    <div id="post" aria-hidden="true"></div>
+
+    <div id="hud" hidden>
+      <div id="leftcol">
+        <div id="wallet" class="panel">
+          <div class="money">₱<span id="money">0</span></div>
+          <div class="row">
+            Lv <b id="lvl">1</b>
+            <div class="bar"><i id="xpBar"></i></div>
+          </div>
+          <div class="row">
+            ★ <b id="rating">5.0</b> · Streak <b id="streak">0</b>
+          </div>
+        </div>
+        <div id="clockbox" class="panel">
+          <span id="clock">6:00 AM</span><span id="badges"></span>
+        </div>
+        <div id="orderList"></div>
+      </div>
+      <div id="nav" class="panel">
+        <div id="navArrow">
+          <svg
+            id="navSvg"
+            width="28"
+            height="28"
+            viewBox="0 0 28 28"
+            aria-hidden="true"
+          >
+            <path
+              d="M14 2 L24 24 L14 18 L4 24 Z"
+              fill="#7fb3d0"
+              stroke="#0d1721"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
+        <div id="navText">
+          <div id="navDist">—</div>
+          <div id="navTo">Tumanggap ng booking (B)</div>
+          <div id="where">DASMARIÑAS</div>
+        </div>
+      </div>
+      <div id="rightcol">
+        <canvas id="mini" aria-label="Minimap"></canvas>
+        <div id="gauges" class="panel">
+          <div class="speed"><span id="spd">0</span><small>km/h</small></div>
+          <div class="row">
+            <span class="gl">GAS</span>
+            <div class="bar" id="fuelBar"><i></i></div>
+          </div>
+          <div class="row">
+            <span class="gl">TURBO</span>
+            <div class="bar" id="turboBar"><i></i></div>
+          </div>
+          <div id="motoName">KALYE 110</div>
+        </div>
+      </div>
+      <div id="menu">
+        <button class="mb pe" id="bBook" aria-label="Bookings">
+          📱<span class="lbl"> Bookings</span> <kbd>B</kbd
+          ><span class="badge" id="offerBadge" hidden>0</span>
+        </button>
+        <button class="mb pe" id="bMap" aria-label="Mapa">
+          🗺️<span class="lbl"> Mapa</span> <kbd>M</kbd>
+        </button>
+        <button class="mb pe" id="bGarage" aria-label="Garahe">
+          🔧<span class="lbl"> Garahe</span> <kbd>G</kbd>
+        </button>
+        <button class="mb pe" id="bCam" aria-label="Palitan ang view">
+          🎥<span class="lbl"> View</span> <kbd>V</kbd>
+        </button>
+        <button class="mb pe" id="bGfx" aria-label="Graphics quality">
+          ✨ HD
+        </button>
+        <button class="mb pe" id="bPhoto" aria-label="Photo mode">
+          📷<span class="lbl"> Photo</span> <kbd>P</kbd>
+        </button>
+        <button class="mb pe" id="bMute" aria-label="Toggle sound">🔊</button>
+      </div>
+      <div id="hold" hidden><span id="holdTxt">PICKUP</span></div>
+      <button id="gasBtn" class="pe" hidden>⛽ Magpa-gas</button>
+      <div id="toasts"></div>
+      <div id="receiptWrap"></div>
+      <div id="touch" hidden>
+        <div class="tb" id="tL">◀</div>
+        <div class="tb" id="tR">▶</div>
+        <div class="tb" id="tB">▼</div>
+        <div class="tb" id="tG">▲</div>
+        <div class="tb" id="tT">⚡</div>
+        <div class="tb" id="tH" role="button" aria-label="Busina">📯</div>
+      </div>
+    </div>
+
+    <div id="photoUI" hidden>
+      <div id="photoTop" class="panel">
+        <b>PHOTO MODE</b
+        ><span>I-drag para umikot · scroll o pinch para lumapit</span>
+      </div>
+      <div id="photoBar">
+        <button class="mb" id="phTime" aria-label="Palitan ang oras">
+          🌇 <span id="phTimeLbl">Oras</span>
+        </button>
+        <button class="mb" id="phLogo" aria-label="Logo on or off">
+          🏷️ Logo: ON
+        </button>
+        <button class="big" id="phShot">📸 KUNAN</button>
+        <button class="mb" id="phExit">✕ Bumalik</button>
+      </div>
+    </div>
+    <div id="photoOut" hidden>
+      <div class="phone" style="max-width: min(92vw, 720px)">
+        <div class="phead">
+          <h2>LITRATO MO</h2>
+          <button class="x" id="photoClose" aria-label="Isara">✕</button>
+        </div>
+        <div class="pbody">
+          <img
+            id="photoImg"
+            alt="Your Cavite Rush screenshot"
+            style="width: 100%; border-radius: 12px; display: block"
+          />
+          <div class="note">
+            Para i-save: i-hold ang litrato (phone) o right-click ›
+            <b>Save image as</b> (PC). Pwede mo nang i-post sa FB o IG!
+          </div>
+          <div class="act">
+            <button class="btn" id="photoAgain">📸 Kunan ulit</button
+            ><button class="btn alt" id="photoDone">Tapos na</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="modal" hidden>
+      <div class="phone" role="dialog" aria-modal="true" id="phone"></div>
+    </div>
+
+    <div id="bigWrap" hidden>
+      <canvas id="big" aria-label="Cavite map"></canvas>
+      <button class="mb" id="bigClose">✕ Isara <kbd>M</kbd></button>
+      <div id="bigCtl">
+        <button class="mb zb" id="zIn" aria-label="Zoom in">＋</button>
+        <button class="mb zb" id="zOut" aria-label="Zoom out">－</button>
+        <button class="mb zb" id="zMe" aria-label="Center on me">◎</button>
+        <button class="mb zb" id="zAll" aria-label="Show all of Cavite">
+          ⤢
+        </button>
+      </div>
+      <div id="bigScale" class="panel">Lapad: 5 km</div>
+      <div id="bigHint" class="panel">
+        Scroll o pinch para mag-zoom · I-drag para gumalaw
+      </div>
+      <div id="bigLegend" class="panel">
+        <div><span class="dot"></span>Pickup</div>
+        <div><span class="dot d"></span>Drop-off</div>
+        <div>
+          <span class="dot" style="background: var(--sky)"></span>Ikaw (rider)
+        </div>
+        <div>
+          <span
+            class="dot"
+            style="background: #2e7bd6; border-radius: 2px"
+          ></span
+          >Gasolinahan
+        </div>
+      </div>
+    </div>
+
+    <div id="start">
+      <div class="sbox">
+        <div class="sign">
+          <h1>CAVITE RUSH</h1>
+          <p>DASMARIÑAS · CAVITE · FIRST-PERSON</p>
+        </div>
+        <div class="routes">
+          DASMARIÑAS · IMUS · BACOOR · KAWIT · GEN. TRIAS · SILANG · CARMONA
+        </div>
+        <div id="loading">Binubuo ang 3D na Cavite…</div>
+        <div class="sbtns" id="sbtns" hidden>
+          <button class="big" id="bStart">SIMULAN ANG BYAHE</button>
+          <button class="big alt" id="bNew" hidden>
+            Bagong laro (burahin ang save)
+          </button>
+        </div>
+        <div class="keys">
+          <div><b>W / ↑</b> Gas</div>
+          <div><b>S / ↓</b> Preno / atras</div>
+          <div><b>A D / ← →</b> Liko</div>
+          <div><b>Shift</b> Turbo</div>
+          <div><b>Space</b> Busina</div>
+          <div><b>V</b> First / third person</div>
+          <div><b>B</b> Bookings</div>
+          <div><b>M</b> Mapa</div>
+        </div>
+      </div>
+    </div>
+
