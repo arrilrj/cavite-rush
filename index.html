@@ -9529,3 +9529,275 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           }
         }
 
+        // ================= audio =================
+        // Everything routes through one master gain (the mute button). Phone speakers can't reproduce bass,
+        // so the engine is a mid-range scooter whine plus filtered noise rather than a low rumble.
+        let AC = null,
+          eng = null,
+          amb = null,
+          MG = null,
+          muted = false,
+          honkT = 3;
+        // iOS: a playing <audio> element moves the page to the "playback" audio session, so Web Audio is heard even with the silent switch on
+        const SILENT_WAV = (() => {
+          const n = 4000,
+            b = new Uint8Array(44 + n),
+            v = new DataView(b.buffer),
+            w = (o, s) => {
+              for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i);
+            };
+          w(0, "RIFF");
+          v.setUint32(4, 36 + n, true);
+          w(8, "WAVEfmt ");
+          v.setUint32(16, 16, true);
+          v.setUint16(20, 1, true);
+          v.setUint16(22, 1, true);
+          v.setUint32(24, 8000, true);
+          v.setUint32(28, 8000, true);
+          v.setUint16(32, 1, true);
+          v.setUint16(34, 8, true);
+          w(36, "data");
+          v.setUint32(40, n, true);
+          b.fill(128, 44);
+          let s = "";
+          for (const c of b) s += String.fromCharCode(c);
+          return "data:audio/wav;base64," + btoa(s);
+        })();
+        let silentEl = null;
+        function unlockAudio() {
+          initAudio();
+          if (!AC) return;
+          if (AC.state !== "running") AC.resume().catch(() => {});
+          try {
+            const s = AC.createBufferSource();
+            s.buffer = AC.createBuffer(1, 1, 22050);
+            s.connect(AC.destination);
+            s.start(0);
+          } catch (e) {}
+          if (!silentEl) {
+            silentEl = document.createElement("audio");
+            silentEl.src = SILENT_WAV;
+            silentEl.loop = true;
+            silentEl.setAttribute("playsinline", "");
+            silentEl.preload = "auto";
+          }
+          const p = silentEl.play();
+          if (p && p.catch) p.catch(() => {});
+        }
+        function loopNoise(kind) {
+          const len = AC.sampleRate * 2,
+            b = AC.createBuffer(1, len, AC.sampleRate),
+            d = b.getChannelData(0);
+          let last = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            if (kind === "brown") {
+              last = (last + 0.02 * w) / 1.02;
+              d[i] = last * 3.5;
+            } else d[i] = w;
+          }
+          const s = AC.createBufferSource();
+          s.buffer = b;
+          s.loop = true;
+          s.start();
+          return s;
+        }
+        function initAudio() {
+          if (AC) return;
+          try {
+            AC = new (window.AudioContext || window.webkitAudioContext)();
+            MG = AC.createGain();
+            MG.gain.value = muted ? 0 : 1;
+            MG.connect(AC.destination);
+            // engine: two detuned oscillators + throttle-dependent filtered noise, all through a lowpass that opens with speed
+            const o = AC.createOscillator(),
+              o2 = AC.createOscillator(),
+              f = AC.createBiquadFilter(),
+              g = AC.createGain(),
+              ng = AC.createGain(),
+              nb = AC.createBiquadFilter();
+            o.type = "sawtooth";
+            o2.type = "triangle";
+            o2.detune.value = 8;
+            f.type = "lowpass";
+            f.frequency.value = 800;
+            f.Q.value = 0.9;
+            g.gain.value = 0;
+            nb.type = "bandpass";
+            nb.frequency.value = 900;
+            nb.Q.value = 0.8;
+            ng.gain.value = 0;
+            o.connect(f);
+            o2.connect(f);
+            f.connect(g);
+            loopNoise("white").connect(nb);
+            nb.connect(ng);
+            ng.connect(g);
+            g.connect(MG);
+            o.start();
+            o2.start();
+            eng = { o, o2, g, f, ng };
+            // ambience: low city hum (brown noise) and rain (bright noise), faded in and out by updateAudio
+            const cf = AC.createBiquadFilter(),
+              cg = AC.createGain(),
+              rf = AC.createBiquadFilter(),
+              rf2 = AC.createBiquadFilter(),
+              rg = AC.createGain();
+            cf.type = "lowpass";
+            cf.frequency.value = 520;
+            cg.gain.value = 0;
+            loopNoise("brown").connect(cf);
+            cf.connect(cg);
+            cg.connect(MG);
+            rf.type = "highpass";
+            rf.frequency.value = 900;
+            rf2.type = "lowpass";
+            rf2.frequency.value = 7000;
+            rg.gain.value = 0;
+            loopNoise("white").connect(rf);
+            rf.connect(rf2);
+            rf2.connect(rg);
+            rg.connect(MG);
+            amb = { cg, rg };
+          } catch (e) {
+            AC = null;
+          }
+        }
+        ["pointerdown", "touchend", "keydown"].forEach((ev) =>
+          addEventListener(
+            ev,
+            () => {
+              if (started) unlockAudio();
+            },
+            { passive: true },
+          ),
+        );
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden && started) unlockAudio();
+        });
+        function tone(fr, dur, type, vol, delay) {
+          if (!AC || muted) return;
+          const t = AC.currentTime + (delay || 0);
+          const o = AC.createOscillator(),
+            g = AC.createGain();
+          o.type = type || "sine";
+          o.frequency.setValueAtTime(fr, t);
+          g.gain.setValueAtTime(0, t);
+          g.gain.linearRampToValueAtTime(vol || 0.12, t + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(g);
+          g.connect(MG);
+          o.start(t);
+          o.stop(t + dur + 0.05);
+        }
+        function noise(dur, vol) {
+          if (!AC || muted) return;
+          const b = AC.createBuffer(1, AC.sampleRate * dur, AC.sampleRate),
+            d = b.getChannelData(0);
+          for (let i = 0; i < d.length; i++)
+            d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+          const s = AC.createBufferSource(),
+            g = AC.createGain();
+          g.gain.value = vol;
+          s.buffer = b;
+          s.connect(g);
+          g.connect(MG);
+          s.start();
+        }
+        function updateAudio(dt, thr) {
+          if (!AC || !eng) return;
+          const t = AC.currentTime,
+            sp = Math.abs(P.v),
+            on = !muted && !modal;
+          // engine kept soft: low volume and a darker filter so it hums under the city instead of buzzing in the ear
+          const f = 62 + sp * 1.9 + (thr ? 18 : 0);
+          eng.o.frequency.setTargetAtTime(f, t, 0.06);
+          eng.o2.frequency.setTargetAtTime(f * 1.5, t, 0.06);
+          eng.f.frequency.setTargetAtTime(
+            560 + sp * 7 + (thr ? 220 : 0),
+            t,
+            0.1,
+          );
+          eng.g.gain.setTargetAtTime(
+            on ? 0.016 + Math.min(0.02, sp / 4500) + (thr ? 0.008 : 0) : 0,
+            t,
+            0.15,
+          );
+          eng.ng.gain.setTargetAtTime(
+            on ? (thr ? 0.22 : 0.08) + sp / 700 : 0,
+            t,
+            0.15,
+          );
+          const nf = nightF(),
+            near = npcs.length;
+          amb.cg.gain.setTargetAtTime(
+            on ? (0.05 + Math.min(0.06, near / 2500)) * (1 - nf * 0.5) : 0,
+            t,
+            0.5,
+          );
+          amb.rg.gain.setTargetAtTime(on && rain.on ? 0.09 : 0, t, 0.8);
+          // distant horns; now and then a jeepney's two-tone
+          honkT -= dt;
+          if (on && honkT <= 0) {
+            honkT = 2 + Math.random() * 6 * (isRush() ? 0.5 : 1);
+            if (near > 5) {
+              const p = 260 + Math.random() * 260,
+                v = 0.012 + Math.random() * 0.025;
+              if (Math.random() < 0.25) {
+                tone(p, 0.16, "square", v);
+                tone(p * 1.26, 0.2, "square", v, 0.17);
+                tone(p * 1.5, 0.28, "square", v, 0.36);
+              } else {
+                tone(p, 0.25 + Math.random() * 0.3, "square", v);
+                tone(p * 1.25, 0.25, "square", v * 0.8);
+              }
+            }
+          }
+        }
+        function sfx(k) {
+          switch (k) {
+            case "cash":
+              tone(988, 0.12, "square", 0.07);
+              tone(1319, 0.25, "square", 0.07, 0.09);
+              tone(1760, 0.3, "sine", 0.06, 0.18);
+              break;
+            case "accept":
+              tone(660, 0.1, "sine", 0.1);
+              tone(880, 0.15, "sine", 0.1, 0.08);
+              break;
+            case "ping":
+              tone(1046, 0.12, "sine", 0.08);
+              tone(1568, 0.18, "sine", 0.07, 0.1);
+              break;
+            case "level":
+              [523, 659, 784, 1046].forEach((f, i) =>
+                tone(f, 0.2, "triangle", 0.09, i * 0.09),
+              );
+              break;
+            case "crash":
+              noise(0.35, 0.25);
+              tone(90, 0.3, "sawtooth", 0.12);
+              break;
+            // your horn: loud two-tone "beep-beep" (two short blasts, layered square + triangle so it cuts through traffic)
+            case "honk":
+              for (const d of [0, 0.2]) {
+                tone(440, 0.16, "square", 0.2, d);
+                tone(554, 0.16, "square", 0.17, d);
+                tone(440, 0.16, "triangle", 0.18, d);
+                tone(880, 0.16, "triangle", 0.06, d);
+              }
+              break;
+            case "honk2":
+              tone(330, 0.18, "square", 0.025);
+              tone(415, 0.18, "square", 0.02);
+              break;
+            case "pick":
+              tone(784, 0.1, "sine", 0.1);
+              tone(988, 0.12, "sine", 0.09, 0.07);
+              break;
+            case "bump":
+              tone(120, 0.15, "sine", 0.1);
+              break;
+          }
+        }
+
