@@ -8905,3 +8905,315 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           placeG(n);
           npcs.push(n);
         }
+        // ---------- pedestrians (instanced, with swinging legs) ----------
+        const MAXP = 180;
+        let peds = [],
+          pedMesh = null;
+        const dummy = new THREE.Object3D();
+        dummy.rotation.order = "YZX";
+        const SHIRTS = [
+          "#d33b2c",
+          "#1f6fb2",
+          "#f2f2f2",
+          "#2f8f4e",
+          "#d1ad5c",
+          "#222428",
+          "#8e3fb3",
+          "#e0672b",
+          "#7fb3d9",
+          "#f4a7b9",
+          "#5a5f66",
+          "#0f7b6c",
+        ];
+        const SKINS = [
+          "#c68a5a",
+          "#a8724a",
+          "#d9a57a",
+          "#8d5a3b",
+          "#e0b48c",
+          "#b07a52",
+        ];
+        const PANTS = [
+          "#2c3e6b",
+          "#1d1f24",
+          "#8a6f4d",
+          "#5a6e8c",
+          "#c9c2b0",
+          "#6b2c3e",
+          "#3d5a4a",
+          "#4a4a52",
+        ];
+        function buildPeds() {
+          const torso = new GB(),
+            head = new GB(),
+            leg = new GB(),
+            umb = new GB(),
+            W = [1, 1, 1];
+          // rounded figure: tapered torso, shoulders, arms, neck, head with hair (shirt/skin tinted per person)
+          torso.sph(0, 2.55, 0, 0.42, 0.38, 0.62, W, 10);
+          torso.cyl(0, 3.2, 0, 0.6, 1.35, "y", W, 12, 0.66);
+          torso.sph(0, 3.88, 0, 0.4, 0.28, 0.68, W, 10);
+          torso.box(-0.62, 3.25, 0, 0.5, 1.15, 0.95, [0.62, 0.62, 0.66]);
+          for (const s of [-1, 1])
+            torso.sph(0, 3.85, s * 0.66, 0.24, 0.24, 0.24, W, 8);
+          // arms hang from the shoulder pivot so they can swing opposite the legs
+          const arm = new GB();
+          arm.cyl(0, -0.66, 0, 0.17, 1.3, "y", W, 8, 0.19);
+          arm.sph(0.02, -1.42, 0, 0.14, 0.17, 0.13, [0.95, 0.85, 0.75], 6);
+          head.cyl(0, 4.15, 0, 0.16, 0.3, "y", W, 8);
+          head.sph(0.02, 4.66, 0, 0.42, 0.5, 0.42, W, 12);
+          head.sph(-0.08, 4.9, 0, 0.45, 0.34, 0.45, [0.1, 0.07, 0.06], 12);
+          head.sph(-0.35, 5.1, 0, 0.2, 0.2, 0.2, [0.1, 0.07, 0.06], 8);
+          for (const s of [-1, 1])
+            head.sph(0, 2.35, s * 0.76, 0.13, 0.15, 0.13, W, 6);
+          leg.cyl(0, -1.0, 0, 0.2, 2.0, "y", W, 10, 0.25);
+          leg.sph(0.2, -2.15, 0, 0.4, 0.16, 0.2, [0.35, 0.35, 0.35], 8);
+          const n = 8,
+            ring = [];
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * 6.283;
+            ring.push([Math.cos(a) * 2.4, 6.0, Math.sin(a) * 2.4]);
+          }
+          for (let i = 0; i < n; i++)
+            umb.tri(ring[i], ring[(i + 1) % n], [0, 6.9, 0], W, [0, 5, 0]);
+          umb.box(0, 5.4, 0, 0.12, 1.6, 0.12, [0.2, 0.2, 0.2]);
+          const mk = (gb, col) => {
+            const m = new THREE.InstancedMesh(
+              gb.geo(),
+              new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.85,
+              }),
+              MAXP,
+            );
+            m.count = 0;
+            m.frustumCulled = false;
+            m.castShadow = true;
+            if (col)
+              m.instanceColor = new THREE.InstancedBufferAttribute(
+                new Float32Array(MAXP * 3),
+                3,
+              );
+            scene.add(m);
+            return m;
+          };
+          pedMesh = {
+            torso: mk(torso, 1),
+            head: mk(head, 1),
+            legL: mk(leg, 1),
+            legR: mk(leg, 1),
+            umb: mk(umb, 1),
+            armL: mk(arm, 1),
+            armR: mk(arm, 1),
+          };
+        }
+        function pedTarget() {
+          const h = Math.floor(S.time / 60) % 24;
+          return Math.round(
+            (h < 5 || h >= 23 ? 30 : rain.on ? 75 : 125) * DENS(),
+          );
+        }
+        function spawnPed(near) {
+          if (peds.length >= MAXP) return;
+          const rmin = near ? 25 : 260,
+            rmax = near ? 480 : 520;
+          let p = null;
+          if (rnd() < 0.62 && spawnCands.length) {
+            for (let t = 0; t < 5 && !p; t++) {
+              const [r, i] = pick(spawnCands);
+              const tt = rnd(),
+                s = r.cum[i] + (r.cum[i + 1] - r.cum[i]) * tt,
+                x = r.p[i][0] + (r.p[i + 1][0] - r.p[i][0]) * tt,
+                y = r.p[i][1] + (r.p[i + 1][1] - r.p[i][1]) * tt;
+              const d = Math.hypot(x - P.x, y - P.y);
+              if (d < rmin || d > rmax || isWater(x, y)) continue;
+              p = {
+                pl: 1,
+                r,
+                s,
+                i,
+                dir: rnd() < 0.5 ? 1 : -1,
+                lane: WID[r.c] / 2 + SWW[r.c] * (0.3 + rnd() * 0.4),
+                base: SWH,
+              };
+            }
+          } else {
+            const st = graphStart(rmin, rmax, isStreet);
+            if (st) {
+              p = Object.assign(st, {
+                g: 1,
+                ped: 1,
+                lane: WID[3] / 2 + SWW[3] * (0.3 + rnd() * 0.45),
+                base: SWH,
+              });
+              p.d = rnd() * p.L;
+            }
+          }
+          if (!p) return;
+          const stand = rnd() < 0.14;
+          Object.assign(p, {
+            v: stand ? 0 : 3.2 + rnd() * 2.4,
+            stand,
+            ph: rnd() * 6.28,
+            shirt: lin(pick(SHIRTS)),
+            skin: lin(pick(SKINS)),
+            umb: rnd() < 0.75,
+            pant: lin(pick(PANTS)),
+            uc: lin(pick(SHIRTS)),
+            x: 0,
+            y: 0,
+            a: 0,
+            fx: 1,
+            fy: 0,
+            hit: 0,
+          });
+          if (p.pl) placeNPC(p);
+          else placeG(p);
+          if (roadAt(p.x, p.y)) {
+            if (stand) return;
+            p.base = RH[1];
+          }
+          if (stand) p.a += (Math.PI / 2) * (rnd() < 0.5 ? 1 : -1);
+          peds.push(p);
+        }
+        // jeepney passengers: boarding ones walk from the curb to the jeep's rear step and get on; alighting ones step off and join the sidewalk
+        function spawnPax(n, board) {
+          if (peds.length >= MAXP) return;
+          const d = VT.jeep,
+            rx = -n.fy,
+            ry = n.fx,
+            bx = n.x - n.fx * (d.l / 2 + 0.8),
+            by = n.y - n.fy * (d.l / 2 + 0.8);
+          const curbOff = WID[n.r.c] / 2 + SWW[n.r.c] * 0.5 - n.lane,
+            cx = bx + rx * curbOff + n.fx * (rnd() * 6 - 3),
+            cy = by + ry * curbOff + n.fy * (rnd() * 6 - 3);
+          const p = {
+            w: 1,
+            x: board ? cx : bx,
+            y: board ? cy : by,
+            tx: board ? bx : cx,
+            ty: board ? by : cy,
+            v: 3.6 + rnd() * 1.4,
+            stand: false,
+            ph: rnd() * 6.28,
+            shirt: lin(pick(SHIRTS)),
+            skin: lin(pick(SKINS)),
+            umb: rnd() < 0.75,
+            pant: lin(pick(PANTS)),
+            uc: lin(pick(SHIRTS)),
+            a: 0,
+            fx: 1,
+            fy: 0,
+            hit: 0,
+            base: board ? SWH : RH[n.r.c],
+          };
+          if (!board)
+            p.after = {
+              pl: 1,
+              r: n.r,
+              s: n.s - n.dir * (d.l / 2),
+              i: n.i,
+              dir: rnd() < 0.5 ? n.dir : -n.dir,
+              lane: 0,
+            };
+          if (p.after) {
+            p.after.lane =
+              p.after.dir === n.dir
+                ? WID[n.r.c] / 2 + SWW[n.r.c] * 0.5
+                : -(WID[n.r.c] / 2 + SWW[n.r.c] * 0.5);
+          }
+          peds.push(p);
+        }
+        function updatePeds(dt) {
+          const tgt = pedTarget();
+          for (let k = 0; k < 3 && peds.length < tgt; k++) spawnPed(false);
+          peds = peds.filter(
+            (p) => !p.dead && Math.hypot(p.x - P.x, p.y - P.y) < 620,
+          );
+          for (const p of peds) {
+            if (p.hit > 0) {
+              p.hit -= dt;
+              continue;
+            }
+            if (!p.stand) {
+              const ds = p.v * dt;
+              if (p.w) {
+                const dx = p.tx - p.x,
+                  dy = p.ty - p.y,
+                  dd = Math.hypot(dx, dy);
+                p.a = Math.atan2(dy, dx);
+                p.fx = dx / (dd || 1);
+                p.fy = dy / (dd || 1);
+                if (dd <= ds) {
+                  p.x = p.tx;
+                  p.y = p.ty;
+                  if (p.after) Object.assign(p, p.after, { w: 0, after: null });
+                  else {
+                    p.dead = 1;
+                    continue;
+                  }
+                  if (p.pl) placeNPC(p);
+                } else {
+                  p.x += p.fx * ds;
+                  p.y += p.fy * ds;
+                }
+              } else if (p.pl) {
+                p.s += p.dir * ds;
+                if (!p.r.closed && (p.s <= 0 || p.s >= p.r.len)) {
+                  p.dead = 1;
+                  continue;
+                }
+                placeNPC(p);
+              } else {
+                advG(p, ds);
+                placeG(p);
+              }
+              p.ph += dt * p.v * 1.15;
+              // on a crosswalk the feet go down to the road surface
+              const rs = roadAt(p.x, p.y);
+              p.onRoad = !!rs;
+              p.base +=
+                ((rs ? RH[rs.c] + 0.05 : SWH) - p.base) * Math.min(1, dt * 10);
+            }
+            const dx = p.x - P.x,
+              dy = p.y - P.y;
+            if (
+              dx * dx + dy * dy < 2.6 * 2.6 &&
+              Math.abs(P.v) > 6 &&
+              P.crash <= 0
+            ) {
+              p.hit = 2.5;
+              P.v *= -0.2;
+              P.crash = 0.8;
+              P.shake = 0.7;
+              sfx("crash");
+              const fine = 150;
+              S.money = Math.max(0, S.money - fine);
+              toast(
+                pick([
+                  "Hala! May nabangga kang tao! 😱",
+                  "Aray ko po!",
+                  "Ingat, may tumatawid!",
+                ]) + ` −₱${fine} pampagamot`,
+                "bad",
+              );
+              for (const o of active)
+                if (o.stage === "deliver") o.cond = Math.max(0, o.cond - 8);
+            }
+          }
+          // instance matrices
+          const M = pedMesh;
+          let ui = 0;
+          const ry = rain.on;
+          for (let i = 0; i < peds.length; i++) {
+            const p = peds[i],
+              sw = p.stand ? 0 : Math.sin(p.ph) * 0.55,
+              bob = p.stand ? 0 : Math.abs(Math.cos(p.ph)) * 0.12,
+              yaw = -p.a,
+              fall = p.hit > 0 ? 1.3 : 0;
+            dummy.position.set(p.x, p.base + bob, p.y);
+            dummy.rotation.set(0, yaw, -fall);
+            dummy.updateMatrix();
+            M.torso.setMatrixAt(i, dummy.matrix);
+            M.head.setMatrixAt(i, dummy.matrix);
+            M.torso.setColorAt(i, p.shirt);
