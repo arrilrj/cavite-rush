@@ -3522,3 +3522,354 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           map: facade("color"),
           roughnessMap: FACE_R,
           normalMap: nrmFromImg(FACE_R.image, 6),
+          normalScale: new THREE.Vector2(1, 1),
+          roughness: 1,
+          metalness: 0,
+          emissive: 0xffffff,
+          emissiveMap: facade("lit"),
+          emissiveIntensity: 0,
+          envMapIntensity: 0.6,
+        });
+        const gMat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          map: glassTex("color"),
+          roughnessMap: GLASS_R,
+          normalMap: nrmFromImg(GLASS_R.image, 4),
+          normalScale: new THREE.Vector2(0.8, 0.8),
+          roughness: 1,
+          metalness: 0.55,
+          emissive: 0xffffff,
+          emissiveMap: glassTex("lit"),
+          emissiveIntensity: 0,
+          envMapIntensity: 1.4,
+        });
+        // box rotated in the ground plane: lx along angle, lz across; y0..y1 vertical
+        function orientedBox(gb, cx, cz, ang, lx, lz, y0, y1, col, uv) {
+          const ca = Math.cos(ang),
+            sa = Math.sin(ang);
+          const C = [
+            [-lx / 2, -lz / 2],
+            [lx / 2, -lz / 2],
+            [lx / 2, lz / 2],
+            [-lx / 2, lz / 2],
+          ].map(([a, b]) => [cx + a * ca - b * sa, cz + a * sa + b * ca]);
+          const ref = [cx, (y0 + y1) / 2, cz];
+          for (let i = 0; i < 4; i++) {
+            const j = (i + 1) % 4;
+            gb.quad(
+              [C[i][0], y0, C[i][1]],
+              [C[j][0], y0, C[j][1]],
+              [C[j][0], y1, C[j][1]],
+              [C[i][0], y1, C[i][1]],
+              col,
+              ref,
+              uv,
+            );
+          }
+          gb.quad(
+            [C[0][0], y1, C[0][1]],
+            [C[1][0], y1, C[1][1]],
+            [C[2][0], y1, C[2][1]],
+            [C[3][0], y1, C[3][1]],
+            col,
+            ref,
+            uv,
+          );
+        }
+        // shop sign / billboard texture atlas: 4×12 sign cells (256×64) on top, 4×2 billboards (256×128) below.
+        // cell 0 = plain white (awnings), cell 1 = lamp (glows at night)
+        const SIGN_TXT = [
+          "",
+          "",
+          "SARI-SARI STORE",
+          "CARINDERIA",
+          "VULCANIZING",
+          "PISO WIFI",
+          "E-LOAD DITO",
+          "BARBERSHOP",
+          "WATER REFILLING",
+          "PANCITERIA",
+          "BAKERY",
+          "LUGAWAN",
+          "BOTIKA",
+          "HARDWARE",
+          "MILK TEA",
+          "SISIG HOUSE",
+          "LECHON MANOK",
+          "LAUNDRY SHOP",
+          "PAWNSHOP",
+          "REMITTANCE",
+          "CELLPHONE REPAIR",
+          "MOTOR PARTS",
+          "TAILORING",
+          "DENTAL CLINIC",
+          "KARINDERYA NI ALING NENA",
+          "BBQ AT ISAW",
+          "SILOG HOUSE",
+          "UKAY-UKAY",
+          "PRINTING",
+          "COMPUTER SHOP",
+          "BIGASAN",
+          "MEAT SHOP",
+          "TAPSIHAN",
+          "REPAIR SHOP",
+          "SALON",
+          "GROCERY",
+          "KAPEHAN",
+          "PARES HOUSE",
+          "SHAWARMA",
+          "FRUIT STAND",
+          "HALO-HALO",
+          "BALUT DITO",
+          "SCHOOL SUPPLIES",
+          "LOTTO OUTLET",
+          "FISHBALL",
+          "TAHO",
+          "PET SUPPLIES",
+          "GULAYAN",
+        ];
+        const BB_TXT = [
+          ["DASMA", "Deliver na, rider!", "#c98a5a", "#1b1200"],
+          ["KAPE NI JUAN", "Gising, Maynila!", "#5a3420", "#ffe7c2"],
+          [
+            "PANCIT KING",
+            "Haba ng buhay, sarap ng pancit",
+            "#d33b2c",
+            "#fff3c4",
+          ],
+          ["SUKI MART", "Bukas 24 oras", "#1f6fb2", "#ffffff"],
+          ["LOLA'S LECHON", "Crispy hanggang buto", "#d1ad5c", "#3a1d00"],
+          ["BIYAHE BANK", "Ipon para sa bukas", "#2f8f4e", "#ffffff"],
+          ["SARAP NOODLES", "3 minuto lang!", "#f2f2f2", "#c0392b"],
+          ["TIBAY CEMENT", "Matibay pa sa pangako", "#3a4048", "#f2c230"],
+        ];
+        function makeAtlas(emis) {
+          const c = document.createElement("canvas");
+          c.width = c.height = 1024;
+          const g = c.getContext("2d");
+          g.fillStyle = emis ? "#000" : "#fff";
+          g.fillRect(0, 0, 1024, 1024);
+          const R = mulberry(5);
+          const BG = [
+            "#d33b2c",
+            "#d1ad5c",
+            "#1f6fb2",
+            "#2f8f4e",
+            "#ffffff",
+            "#f2f2f2",
+            "#c0392b",
+            "#8e3fb3",
+            "#e0672b",
+            "#1d2733",
+            "#ffe08a",
+            "#0f7b6c",
+          ];
+          for (let i = 1; i < 48; i++) {
+            const x = (i % 4) * 256,
+              y = (i >> 2) * 64;
+            if (i === 1) {
+              g.fillStyle = "#fff";
+              g.fillRect(x, y, 256, 64);
+              continue;
+            }
+            const bg = BG[Math.floor(R() * BG.length)],
+              light = /^#(fff|f2f|ffe)/.test(bg);
+            g.globalAlpha = emis ? 0.55 : 1;
+            g.fillStyle = bg;
+            g.fillRect(x + 2, y + 2, 252, 60);
+            g.fillStyle = light ? "#c0392b" : R() < 0.3 ? "#ffe08a" : "#ffffff";
+            const t = SIGN_TXT[i];
+            let fs = 40;
+            g.font = `900 ${fs}px "Barlow Semi Condensed",Impact,sans-serif`;
+            while (g.measureText(t).width > 236 && fs > 14) {
+              fs -= 2;
+              g.font = `900 ${fs}px "Barlow Semi Condensed",Impact,sans-serif`;
+            }
+            g.textAlign = "center";
+            g.textBaseline = "middle";
+            g.fillText(t, x + 128, y + 34);
+            g.globalAlpha = 1;
+          }
+          BB_TXT.forEach(([t, sub, bg, fg], j) => {
+            const x = (j % 4) * 256,
+              y = 768 + (j >> 2) * 128;
+            g.globalAlpha = emis ? 0.7 : 1;
+            g.fillStyle = bg;
+            g.fillRect(x + 2, y + 2, 252, 124);
+            g.fillStyle = fg;
+            g.textAlign = "center";
+            g.textBaseline = "middle";
+            let fs = 54;
+            g.font = `900 ${fs}px Impact,"Barlow Semi Condensed",sans-serif`;
+            while (g.measureText(t).width > 230) {
+              fs -= 2;
+              g.font = `900 ${fs}px Impact,"Barlow Semi Condensed",sans-serif`;
+            }
+            g.fillText(t, x + 128, y + 54);
+            g.font = '700 20px "Barlow Semi Condensed",sans-serif';
+            g.fillText(sub, x + 128, y + 100);
+            g.globalAlpha = 1;
+          });
+          return tex(c, true, false);
+        }
+        const sMat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          map: makeAtlas(false),
+          emissive: 0xffffff,
+          emissiveMap: makeAtlas(true),
+          emissiveIntensity: 0,
+          side: THREE.DoubleSide,
+          roughness: 0.6,
+          metalness: 0,
+        });
+        function cellUV(i) {
+          const x = (i % 4) * 256,
+            y = (i >> 2) * 64,
+            u0 = (x + 5) / 1024,
+            u1 = (x + 251) / 1024,
+            vt = 1 - (y + 4) / 1024,
+            vb = 1 - (y + 60) / 1024;
+          return [
+            [u0, vb],
+            [u1, vb],
+            [u1, vt],
+            [u0, vt],
+          ];
+        }
+        function bbUV(j) {
+          const x = (j % 4) * 256,
+            y = 768 + (j >> 2) * 128,
+            u0 = (x + 4) / 1024,
+            u1 = (x + 252) / 1024,
+            vt = 1 - (y + 4) / 1024,
+            vb = 1 - (y + 124) / 1024;
+          return [
+            [u0, vb],
+            [u1, vb],
+            [u1, vt],
+            [u0, vt],
+          ];
+        }
+        const LAMPUV = cellUV(1);
+        // sign facing outward direction (ox,oz) — text reads left-to-right for someone looking at it
+        function signQuad(gb, cx, cz, ox, oz, hw, yb, yt, uv, col, push) {
+          cx += ox * (push || 0);
+          cz += oz * (push || 0);
+          const rx = oz,
+            rz = -ox;
+          gb.quad(
+            [cx - rx * hw, yb, cz - rz * hw],
+            [cx + rx * hw, yb, cz + rz * hw],
+            [cx + rx * hw, yt, cz + rz * hw],
+            [cx - rx * hw, yt, cz - rz * hw],
+            col,
+            [cx - ox, (yb + yt) / 2, cz - oz],
+            uv,
+          );
+        }
+        // static geometry is bucketed into 1600px tiles that are hidden when far away
+        const TS = 1600,
+          TILEMESHES = [],
+          MALLSIGNS = [],
+          LAMPS = [];
+        let lampGlow = null;
+        const GLOWTEX = (() => {
+          const c = cvs(128),
+            g = c.getContext("2d"),
+            gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+          gr.addColorStop(0, "rgba(255,255,255,1)");
+          gr.addColorStop(0.15, "rgba(255,255,255,.75)");
+          gr.addColorStop(0.45, "rgba(255,255,255,.18)");
+          gr.addColorStop(1, "rgba(255,255,255,0)");
+          g.fillStyle = gr;
+          g.fillRect(0, 0, 128, 128);
+          return tex(c, true, false);
+        })();
+        class TileSet {
+          constructor(mat, planar, cast) {
+            this.mat = mat;
+            this.pl = planar || 0;
+            this.cast = !!cast;
+            this.m = new Map();
+          }
+          at(x, y) {
+            const k = Math.floor(x / TS) * 1000 + Math.floor(y / TS);
+            let g = this.m.get(k);
+            if (!g) {
+              g = new GB(this.pl);
+              this.m.set(k, g);
+            }
+            return g;
+          }
+          build() {
+            for (const [k, g] of this.m) {
+              if (!g.p.length) continue;
+              const me = new THREE.Mesh(g.geo(), this.mat);
+              me.userData.tx = Math.floor(k / 1000);
+              me.userData.ty = k % 1000;
+              me.receiveShadow = true;
+              me.castShadow = this.cast;
+              scene.add(me);
+              TILEMESHES.push(me);
+            }
+            this.m.clear();
+          }
+        }
+        const ROADT = new TileSet(vcMat, 1 / 24),
+          STRT = new TileSet(vcMat, 1 / 24, true),
+          SIGNT = new TileSet(sMat, 0, true),
+          WATERT = new TileSet(waterMat, 1 / 90);
+        function cullTiles() {
+          for (const me of TILEMESHES) {
+            const x0 = me.userData.tx * TS,
+              y0 = me.userData.ty * TS;
+            const dx = Math.max(x0 - P.x, 0, P.x - x0 - TS),
+              dy = Math.max(y0 - P.y, 0, P.y - y0 - TS);
+            me.visible = Math.hypot(dx, dy) < viewDist();
+          }
+        }
+        // collision / exclusion grids: potholes and solid obstacles (pillars, malls, posts)
+        const POT = Array.from({ length: GC * GR }, () => []),
+          OBS = Array.from({ length: GC * GR }, () => []);
+        function addObs(o) {
+          const b = o.br || o.r || 1;
+          for (
+            let j = Math.floor((o.y - b) / G);
+            j <= Math.floor((o.y + b) / G);
+            j++
+          )
+            for (
+              let i = Math.floor((o.x - b) / G);
+              i <= Math.floor((o.x + b) / G);
+              i++
+            )
+              if (i >= 0 && j >= 0 && i < GC && j < GR) OBS[j * GC + i].push(o);
+        }
+        function hitObs(x, y) {
+          const cx = Math.floor(x / G),
+            cy = Math.floor(y / G);
+          if (cx < 0 || cy < 0 || cx >= GC || cy >= GR) return false;
+          for (const o of OBS[cy * GC + cx]) {
+            const dx = x - o.x,
+              dy = y - o.y;
+            if (o.hw) {
+              const lx = dx * o.ca + dy * o.sa,
+                ly = -dx * o.sa + dy * o.ca;
+              if (Math.abs(lx) < o.hw + 1.2 && Math.abs(ly) < o.hh + 1.2)
+                return true;
+            } else if (o.r > 0 && dx * dx + dy * dy < (o.r + 1) * (o.r + 1))
+              return true;
+          }
+          return false;
+        }
+        function obsNear(x, y, r) {
+          const cx = Math.floor(x / G),
+            cy = Math.floor(y / G);
+          if (cx < 0 || cy < 0 || cx >= GC || cy >= GR) return false;
+          for (const o of OBS[cy * GC + cx]) {
+            const b = o.br || o.r || 1;
+            if (b >= 1.5 && Math.hypot(x - o.x, y - o.y) < r + b) return true;
+          }
+          return false;
+        }
+
