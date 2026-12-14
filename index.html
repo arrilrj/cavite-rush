@@ -5347,3 +5347,343 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
             }
           }
         }
+        // ---- sidewalk vendors: fishball cart, taho vendor, fruit stand, balut seller ----
+        // local frame: (a) along the road, (b) away from the road; L() converts to world x/z
+        function addPerson(gb, L, a, b, y0, shirt, skin, R) {
+          const P3 = (la, lb, h) => {
+            const [x, z] = L(la, lb);
+            return [x, y0 + h, z];
+          };
+          for (const s of [-1, 1]) {
+            gb.limb(
+              P3(0, s * 0.3, 2.3),
+              P3(0.05, s * 0.32, 0.25),
+              0.24,
+              0.2,
+              [0.2, 0.24, 0.32],
+              8,
+            );
+          }
+          gb.limb(P3(0, 0, 2.4), P3(0, 0, 3.95), 0.55, 0.5, shirt, 10);
+          for (const s of [-1, 1])
+            gb.limb(
+              P3(0, s * 0.7, 3.85),
+              P3(-0.35, s * 0.72, 2.6),
+              0.17,
+              0.15,
+              shirt,
+              8,
+            );
+          const h = P3(0, 0, 4.55);
+          gb.sph(h[0], h[1], h[2], 0.36, 0.42, 0.36, skin, 10);
+          const hr = P3(-0.05, 0, 4.78);
+          gb.sph(
+            hr[0],
+            hr[1],
+            hr[2],
+            0.4,
+            0.3,
+            0.4,
+            shirt.map((v) => v * 0.85),
+            10,
+          );
+          const br = P3(0.35, 0, 4.7);
+          gb.box(br[0], br[1], br[2], 0.5, 0.07, 0.5, shirt);
+        }
+        function addUmbrella(gb, L, a, b, y0, col, R) {
+          const [x, z] = L(a, b);
+          gb.cyl(x, y0 + 3.4, z, 0.08, 6.8, "y", [0.3, 0.3, 0.32], 6);
+          const c2 = col.map((v) => v * 0.8),
+            n = 8,
+            top = [x, y0 + 7.4, z],
+            ring = [];
+          for (let i = 0; i < n; i++) {
+            const t = (i / n) * 6.283;
+            ring.push([x + Math.cos(t) * 3.2, y0 + 6.5, z + Math.sin(t) * 3.2]);
+          }
+          for (let i = 0; i < n; i++)
+            gb.tri(ring[i], ring[(i + 1) % n], top, i % 2 ? col : c2, [
+              x,
+              y0 + 5,
+              z,
+            ]);
+        }
+        const VENDOR_SIGN = {
+          fishball: "FISHBALL",
+          taho: "TAHO",
+          fruit: "FRUIT STAND",
+          balut: "BALUT DITO",
+        };
+        function addVendor(gb, sg, cx, cy, ux, uy, nx, ny, kind, R) {
+          const L = (a, b) => [cx + ux * a + nx * b, cy + uy * a + ny * b],
+            ang = Math.atan2(uy, ux),
+            y0 = SWH,
+            SK = [
+              [0.78, 0.58, 0.42],
+              [0.65, 0.46, 0.32],
+              [0.85, 0.66, 0.5],
+            ][Math.floor(R() * 3)];
+          const shirt = [
+              [0.85, 0.2, 0.2],
+              [0.2, 0.45, 0.8],
+              [0.95, 0.95, 0.92],
+              [0.25, 0.6, 0.35],
+              [0.95, 0.75, 0.2],
+            ][Math.floor(R() * 5)],
+            UMB = [
+              [0.9, 0.2, 0.2],
+              [0.2, 0.5, 0.9],
+              [0.95, 0.8, 0.15],
+              [0.3, 0.7, 0.35],
+            ][Math.floor(R() * 4)];
+          const out = [-nx, -ny],
+            steel = [0.74, 0.76, 0.8];
+          let signAt = null;
+          if (kind === "fishball") {
+            const [x, z] = L(0, 0);
+            orientedBox(gb, x, z, ang, 4.2, 2.4, y0 + 0.9, y0 + 3.3, steel);
+            orientedBox(
+              gb,
+              x,
+              z,
+              ang,
+              4.4,
+              2.6,
+              y0 + 3.3,
+              y0 + 3.45,
+              [0.55, 0.57, 0.6],
+            );
+            const [px, pz] = L(0.6, -0.2);
+            gb.cyl(px, y0 + 3.65, pz, 0.75, 0.35, "y", [0.25, 0.25, 0.27], 12);
+            const [kx, kz] = L(-1.2, -0.3);
+            gb.sph(kx, y0 + 3.6, kz, 0.35, 0.3, 0.35, [0.9, 0.6, 0.2], 8);
+            for (const s of [-1.6, 1.6]) {
+              const [wx, wz] = L(s, 1.0);
+              gb.sph(
+                wx,
+                y0 + 0.55,
+                wz,
+                0.55,
+                0.55,
+                0.18,
+                [0.12, 0.12, 0.13],
+                8,
+              );
+            }
+            addUmbrella(gb, L, 0, 0.3, y0, UMB, R);
+            addPerson(
+              gb,
+              (a, b) => L(a + 0.2, b + 2.3),
+              0,
+              0,
+              y0,
+              shirt,
+              SK,
+              R,
+            );
+            signAt = [0, -1.32, y0 + 1.5, y0 + 2.7, 1.9];
+          } else if (kind === "fruit") {
+            const [x, z] = L(0, 0);
+            orientedBox(
+              gb,
+              x,
+              z,
+              ang,
+              5.6,
+              2.8,
+              y0 + 2.2,
+              y0 + 2.6,
+              [0.55, 0.38, 0.22],
+            );
+            for (const s of [-2.4, 2.4])
+              for (const t of [-1.1, 1.1]) {
+                const [lx, lz] = L(s, t);
+                gb.cyl(lx, y0 + 1.1, lz, 0.1, 2.2, "y", [0.4, 0.28, 0.16], 5);
+              }
+            const FR = [
+              [0.95, 0.55, 0.1],
+              [0.95, 0.85, 0.2],
+              [0.4, 0.7, 0.2],
+              [0.85, 0.15, 0.15],
+              [0.55, 0.3, 0.6],
+            ];
+            for (let k = 0; k < 26; k++) {
+              const [fx, fz] = L((R() - 0.5) * 5, (R() - 0.5) * 2.4);
+              gb.sph(
+                fx,
+                y0 + 2.95 + R() * 0.25,
+                fz,
+                0.32,
+                0.3,
+                0.32,
+                FR[Math.floor(R() * FR.length)],
+                6,
+              );
+            }
+            addUmbrella(gb, L, 0, 0, y0, UMB, R);
+            addPerson(
+              gb,
+              (a, b) => L(a + 1.5, b + 2.4),
+              0,
+              0,
+              y0,
+              shirt,
+              SK,
+              R,
+            );
+            signAt = [0, -1.42, y0 + 0.6, y0 + 1.9, 2.5];
+          } else if (kind === "taho") {
+            addPerson(gb, L, 0, 0, y0, shirt, SK, R);
+            const pa = L(0, -2.3),
+              pb = L(0, 2.3);
+            gb.limb(
+              [pa[0], y0 + 3.95, pa[1]],
+              [pb[0], y0 + 3.95, pb[1]],
+              0.09,
+              0.09,
+              [0.6, 0.45, 0.25],
+              6,
+            );
+            for (const s of [-2.2, 2.2]) {
+              const [bx, bz] = L(0, s);
+              gb.limb(
+                [bx, y0 + 3.9, bz],
+                [bx, y0 + 2.2, bz],
+                0.03,
+                0.03,
+                [0.2, 0.2, 0.2],
+                4,
+              );
+              gb.cyl(bx, y0 + 1.4, bz, 0.75, 1.6, "y", steel, 12, 0.85);
+            }
+          } else {
+            const [x, z] = L(0, 0);
+            gb.cyl(x, y0 + 1.0, z, 1.0, 1.4, "y", [0.62, 0.45, 0.25], 10, 1.2);
+            gb.sph(x, y0 + 1.8, z, 1.0, 0.35, 1.0, [0.85, 0.85, 0.8], 8);
+            addPerson(
+              gb,
+              (a, b) => L(a + 1.6, b + 0.8),
+              0,
+              0,
+              y0,
+              shirt,
+              SK,
+              R,
+            );
+            signAt = [0, -1.25, y0 + 2.1, y0 + 2.9, 1.4];
+          }
+          if (signAt) {
+            const [sx, sz] = L(signAt[0], signAt[1]);
+            signQuad(
+              sg,
+              sx,
+              sz,
+              out[0],
+              out[1],
+              signAt[4],
+              signAt[2],
+              signAt[3],
+              cellUV(SIGN_TXT.indexOf(VENDOR_SIGN[kind])),
+              [1, 1, 1],
+              0.05,
+            );
+          }
+        }
+        function genChunk(ci, cj) {
+          const X0 = ci * CH,
+            Y0 = cj * CH,
+            R = mulberry(ci * 7919 + cj * 104729 + 17),
+            gb = new GB(),
+            sg = new GB(),
+            tg = new GB(),
+            wires = [],
+            bld = [];
+          const dens = density(X0 + CH / 2, Y0 + CH / 2),
+            placed = [];
+          const inC = (x, y, m) =>
+            x - m >= X0 && x + m <= X0 + CH && y - m >= Y0 && y + m <= Y0 + CH;
+          const free = (x, y, r) => {
+            for (const p of placed)
+              if ((p[0] - x) ** 2 + (p[1] - y) ** 2 < (p[2] + r) ** 2)
+                return false;
+            return !obsNear(x, y, r);
+          };
+          const nearGas = (x, y) =>
+            GAS.some((g) => Math.abs(g.x - x) < 55 && Math.abs(g.y - y) < 55);
+          const footOK = (cx, cy, ux, uy, nx, ny, fw, dp) => {
+            for (const [a, b] of [
+              [0, 0],
+              [-0.5, -0.5],
+              [0.5, -0.5],
+              [0.5, 0.5],
+              [-0.5, 0.5],
+              [0, 0.5],
+              [0, -0.5],
+              [0.5, 0],
+              [-0.5, 0],
+            ]) {
+              const x = cx + ux * a * fw + nx * b * dp,
+                y = cy + uy * a * fw + ny * b * dp;
+              if (
+                nearestRoadEdge(x, y)[0] < 0.2 ||
+                isWater(x, y) ||
+                inPark(x, y) ||
+                inAirport(x, y)
+              )
+                return false;
+            }
+            return true;
+          };
+          const ids = new Set();
+          for (
+            let j = Math.max(0, Math.floor(Y0 / G));
+            j <= Math.min(GR - 1, Math.floor((Y0 + CH) / G));
+            j++
+          )
+            for (
+              let i = Math.max(0, Math.floor(X0 / G));
+              i <= Math.min(GC - 1, Math.floor((X0 + CH) / G));
+              i++
+            )
+              for (const id of segGrid[j * GC + i]) ids.add(id);
+          const segs = [...ids].map((i) => SEGS[i]);
+          // 1) shophouse rows facing the avenues (seeded per road segment so rows line up across chunks)
+          for (const s of segs) {
+            if (s.c > 2) continue;
+            const L = Math.hypot(s.bx - s.ax, s.by - s.ay);
+            if (L < 30) continue;
+            const ux = (s.bx - s.ax) / L,
+              uy = (s.by - s.ay) / L,
+              nx = -uy,
+              ny = ux;
+            for (const side of [-1, 1]) {
+              const Rs = mulberry(s.id * 131 + (side > 0 ? 7 : 3));
+              let d = 4 + Rs() * 6;
+              while (d < L - 4) {
+                const fw = 11 + Rs() * 14 + (dens > 0.4 ? Rs() * 12 : 0),
+                  dp = 15 + Rs() * 14,
+                  fl =
+                    2 +
+                    Math.floor(Rs() * 2.2) +
+                    (dens > 0.5 ? Math.floor(Rs() * dens * 6) : 0) +
+                    (s.c === 0 ? Math.floor(Rs() * 2) : 0);
+                const gap = Rs() < 0.15 ? 4 + Rs() * 10 : 0.4,
+                  r1 = Rs(),
+                  r2 = Rs(),
+                  r3 = Rs(),
+                  mid = d + fw / 2;
+                d += fw + gap;
+                if (mid > L - fw / 2) break;
+                const set = s.w / 2 + SWW[s.c] + 0.6,
+                  cx = s.ax + ux * mid + nx * side * (set + dp / 2),
+                  cy = s.ay + uy * mid + ny * side * (set + dp / 2),
+                  hd = Math.hypot(fw, dp) / 2;
+                if (
+                  !inC(cx, cy, hd) ||
+                  !inMM(cx, cy) ||
+                  nearGas(cx, cy) ||
+                  !footOK(cx, cy, ux, uy, nx, ny, fw, dp) ||
+                  !free(cx, cy, hd * 0.75)
+                )
+                  continue;
+                placed.push([cx, cy, hd * 0.75]);
