@@ -8606,3 +8606,302 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           }
         }
 
+        // ================= NPC traffic =================
+        const CARCOL = [
+          "#e9e9e9",
+          "#2b2f36",
+          "#b9bfc7",
+          "#c0392b",
+          "#2e6fb7",
+          "#f4f4f4",
+          "#7a8a99",
+          "#9b2f2f",
+          "#335c47",
+          "#d4a017",
+          "#5b4b8a",
+          "#e07b39",
+        ];
+        const JEEPCOL = [
+          "#d33b2c",
+          "#1f6fb2",
+          "#d1ad5c",
+          "#2f8f4e",
+          "#8e3fb3",
+          "#e0672b",
+          "#c9ccd0",
+        ];
+        let npcs = [],
+          spawnCands = [],
+          candT = 0;
+        const RMIN = 460,
+          RMAX = 950,
+          RFAR = 1150;
+        function refreshCands() {
+          spawnCands = [];
+          for (const r of NROADS)
+            for (let i = 0; i < r.p.length - 1; i++) {
+              const d = segD(
+                P.x,
+                P.y,
+                r.p[i][0],
+                r.p[i][1],
+                r.p[i + 1][0],
+                r.p[i + 1][1],
+              );
+              if (d < RMAX) spawnCands.push([r, i]);
+            }
+        }
+        // Fast mode (the default on phones) keeps Manila busy but with ~60% of the cars and people
+        const DENS = () => (GFX.hi ? 1 : 0.6);
+        function npcTarget() {
+          const h = Math.floor(S.time / 60) % 24;
+          let n = 105;
+          if (isRush()) n = 165;
+          else if (h < 5 || h >= 23) n = 35;
+          else if (h >= 22 || h < 6) n = 60;
+          return Math.round(n * DENS());
+        }
+        function spawnNPC(near) {
+          if (!spawnCands.length) return;
+          const behind = !near && rnd() < 0.55,
+            fx = Math.cos(P.a),
+            fy = Math.sin(P.a);
+          for (let tries = 0; tries < 8; tries++) {
+            const [r, i] = pick(spawnCands);
+            const t = rnd();
+            const s = r.cum[i] + (r.cum[i + 1] - r.cum[i]) * t;
+            const x = r.p[i][0] + (r.p[i + 1][0] - r.p[i][0]) * t,
+              y = r.p[i][1] + (r.p[i + 1][1] - r.p[i][1]) * t;
+            const d = Math.hypot(x - P.x, y - P.y);
+            if (behind) {
+              if (
+                d < 90 ||
+                d > 650 ||
+                ((x - P.x) * fx + (y - P.y) * fy) / d > -0.35
+              )
+                continue;
+            } else if (d < (near ? 45 : RMIN) || d > RMAX) continue;
+            const type = wpick(POOLS[r.c]);
+            const lanes = LANES[r.c];
+            const lane = lanes[Math.floor(rnd() * lanes.length)];
+            const vmax = [54, 40, 31][r.c] * (0.75 + rnd() * 0.3) * VSPD[type];
+            const n = {
+              r,
+              s,
+              i,
+              dir: rnd() < 0.5 ? 1 : -1,
+              lane,
+              lane0: lane,
+              laneT: lane,
+              type,
+              vmax,
+              v: vmax * 0.8,
+              x,
+              y,
+              a: 0,
+              fx: 1,
+              fy: 0,
+              brake: false,
+              blocked: 0,
+              stop: 0,
+            };
+            n.obj = makeVeh(type, vehCol(type));
+            placeNPC(n);
+            npcs.push(n);
+            return;
+          }
+        }
+        const POOLS = [
+          { car: 30, suv: 13, van: 8, taxi: 7, bus: 15, truck: 16, moto: 11 },
+          {
+            car: 20,
+            suv: 7,
+            jeep: 34,
+            taxi: 6,
+            moto: 13,
+            bus: 5,
+            van: 6,
+            truck: 8,
+            ebike: 3,
+          },
+          {
+            jeep: 32,
+            car: 19,
+            moto: 15,
+            trike: 14,
+            ebike: 7,
+            van: 6,
+            suv: 3,
+            truck: 4,
+          },
+          { trike: 40, ebike: 20, moto: 27, car: 10, jeep: 3 },
+        ];
+        const VSPD = {
+          car: 1,
+          taxi: 1,
+          suv: 1,
+          van: 0.95,
+          jeep: 0.92,
+          bus: 0.82,
+          truck: 0.8,
+          moto: 1.1,
+          trike: 0.75,
+          ebike: 0.6,
+        };
+        function wpick(o) {
+          let t = 0;
+          for (const k in o) t += o[k];
+          let r = rnd() * t;
+          for (const k in o) {
+            r -= o[k];
+            if (r <= 0) return k;
+          }
+          return Object.keys(o)[0];
+        }
+        function vehCol(t) {
+          return t === "jeep"
+            ? pick(JEEPCOL)
+            : t === "taxi"
+              ? "#f4f4f4"
+              : t === "bus"
+                ? pick(["#f2f2f2", "#2b62b8", "#e8e1cf", "#c0392b"])
+                : t === "truck"
+                  ? pick(["#3e6db5", "#c94c2e", "#e9e9e9"])
+                  : t === "trike"
+                    ? pick([
+                        "#2b62b8",
+                        "#c0392b",
+                        "#1f6d3a",
+                        "#d1ad5c",
+                        "#6b2d8a",
+                        "#d9d9d9",
+                      ])
+                    : t === "ebike"
+                      ? pick([
+                          "#e9e9e9",
+                          "#d1ad5c",
+                          "#2b62b8",
+                          "#d33b2c",
+                          "#2f9e5f",
+                        ])
+                      : pick(CARCOL);
+        }
+        // tricycles, e-bikes and motorbikes wander the barangay streets along the road graph
+        function nextNode(v, prev, okC) {
+          const a = ADJ[v],
+            o = [];
+          for (let k = 0; k < a.length; k += 3)
+            if (okC(a[k + 2]) && a[k] !== prev) o.push(a[k]);
+          return o.length ? pick(o) : prev;
+        }
+        function placeG(n) {
+          const ax = NX[n.gu],
+            ay = NY[n.gu],
+            bx = NX[n.gv],
+            by = NY[n.gv];
+          const L = n.L,
+            fx = (bx - ax) / L,
+            fy = (by - ay) / L,
+            t = n.d;
+          n.x = ax + fx * t - fy * n.lane;
+          n.y = ay + fy * t + fx * n.lane;
+          n.a = Math.atan2(fy, fx);
+          n.fx = fx;
+          n.fy = fy;
+          if (n.obj) {
+            n.obj.position.set(n.x, RH[3] + 0.02, n.y);
+            n.obj.rotation.y = -n.a;
+          }
+        }
+        // walkers keep their sidewalk: go straight across the side street's crosswalk, or turn right around the corner
+        function nextNodePed(v, prev, okC) {
+          const a = ADJ[v],
+            a0 = Math.atan2(NY[v] - NY[prev], NX[v] - NX[prev]);
+          let best = -1,
+            bs = -9;
+          for (let k = 0; k < a.length; k += 3) {
+            const w = a[k];
+            if (!okC(a[k + 2]) || w === prev) continue;
+            let d = Math.atan2(NY[w] - NY[v], NX[w] - NX[v]) - a0;
+            while (d > Math.PI) d -= 6.283;
+            while (d < -Math.PI) d += 6.283;
+            const sc =
+              Math.abs(d) < 0.5 ? 3 + rnd() : d > 0 && d < 2.6 ? 2 + rnd() : -1;
+            if (sc > bs) {
+              bs = sc;
+              best = w;
+            }
+          }
+          return bs > 0 ? best : -1;
+        }
+        function advG(n, ds) {
+          n.d += ds;
+          let guard = 0;
+          while (n.d >= n.L && guard++ < 8) {
+            n.d -= n.L;
+            const w = n.ped
+              ? nextNodePed(n.gv, n.gu, n.okC)
+              : nextNode(n.gv, n.gu, n.okC);
+            if (w < 0) {
+              n.dead = 1;
+              n.d = n.L;
+              return;
+            }
+            n.gu = n.gv;
+            n.gv = w;
+            n.L = Math.max(
+              0.5,
+              Math.hypot(NX[n.gv] - NX[n.gu], NY[n.gv] - NY[n.gu]),
+            );
+          }
+        }
+        function graphStart(rmin, rmax, okC) {
+          for (let t = 0; t < 8; t++) {
+            const a = rnd() * 6.283,
+              d = rmin + rnd() * (rmax - rmin),
+              x = P.x + Math.cos(a) * d,
+              y = P.y + Math.sin(a) * d;
+            const cx = Math.floor(x / G),
+              cy = Math.floor(y / G);
+            if (cx < 0 || cy < 0 || cx >= GC || cy >= GR) continue;
+            const list = nodeGrid[cy * GC + cx];
+            if (!list.length) continue;
+            const u = pick(list);
+            const v = nextNode(u, -1, okC);
+            if (v === u || v === -1) continue;
+            return {
+              gu: u,
+              gv: v,
+              d: 0,
+              L: Math.max(0.5, Math.hypot(NX[v] - NX[u], NY[v] - NY[u])),
+              okC,
+            };
+          }
+          return null;
+        }
+        const isStreet = (c) => c === 3;
+        function spawnG(near) {
+          const st = graphStart(near ? 60 : 420, near ? 700 : 900, isStreet);
+          if (!st) return;
+          const type = wpick(POOLS[3]);
+          const vmax = 31 * (0.7 + rnd() * 0.3) * VSPD[type];
+          const n = Object.assign(st, {
+            g: 1,
+            type,
+            lane: 4.6,
+            vmax,
+            v: vmax * 0.7,
+            x: 0,
+            y: 0,
+            a: 0,
+            fx: 1,
+            fy: 0,
+            blocked: 0,
+            stop: 0,
+            brake: false,
+          });
+          n.d = rnd() * n.L;
+          n.obj = makeVeh(type, vehCol(type));
+          placeG(n);
+          npcs.push(n);
+        }
