@@ -7887,3 +7887,272 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           mapImg = c;
         }
 
+        // ================= state & save =================
+        const SAVE_KEY = "cavite-rush-dasma-v1";
+        const UPG = {
+          eng: {
+            n: "Makina",
+            d: "Mas mabilis na top speed",
+            cost: [1200, 2500, 4500, 8000, 13000],
+          },
+          tire: {
+            n: "Gulong at preno",
+            d: "Mas madulas na liko, mas malakas na preno",
+            cost: [800, 1800, 3500, 6000],
+          },
+          box: {
+            n: "Delivery box",
+            d: "Dagdag na sabay-sabay na order",
+            cost: [3000, 9000],
+          },
+          tank: {
+            n: "Tangke",
+            d: "Mas malaking tangke ng gas",
+            cost: [700, 1600, 3200],
+          },
+          turbo: {
+            n: "Turbo",
+            d: "Mas mahabang turbo",
+            cost: [1000, 2400, 5000],
+          },
+        };
+        const BIKES = [
+          { n: "Rosas", c: "#c9708f", p: 0 },
+          { n: "Itim", c: "#262a30", p: 1500 },
+          { n: "Asul", c: "#2e6fd0", p: 1500 },
+          { n: "Dilaw", c: "#f0b419", p: 2000 },
+          { n: "Berde", c: "#2f9e5f", p: 2000 },
+          { n: "Lila", c: "#7d4cc9", p: 3000 },
+        ];
+        function fresh() {
+          return {
+            money: 250,
+            xp: 0,
+            lvl: 1,
+            up: { eng: 0, tire: 0, box: 0, tank: 0, turbo: 0 },
+            bike: 0,
+            owned: [0],
+            stats: {
+              del: 0,
+              km: 0,
+              earn: 0,
+              ontime: 0,
+              late: 0,
+              best: 0,
+              tips: 0,
+            },
+            rsum: 24,
+            rn: 5,
+            cities: {},
+            day: 1,
+            time: 6 * 60 + 30,
+            streak: 0,
+            missions: null,
+            dayEarn: 0,
+            px: null,
+            py: null,
+            pa: 0,
+            fuel: 4,
+            seenHelp: 0,
+            cam: 0,
+            gfx: 1,
+            moto: "kalye",
+            motos: ["kalye"],
+          };
+        }
+        let S = fresh();
+        function load() {
+          try {
+            const r = localStorage.getItem(SAVE_KEY);
+            if (r) {
+              const d = JSON.parse(r);
+              S = Object.assign(fresh(), d);
+              S.up = Object.assign(fresh().up, d.up || {});
+              S.stats = Object.assign(fresh().stats, d.stats || {});
+              return true;
+            }
+          } catch (e) {}
+          return false;
+        }
+        function save() {
+          S.px = P.x;
+          S.py = P.y;
+          S.pa = P.a;
+          S.fuel = P.fuel;
+          try {
+            localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+          } catch (e) {}
+        }
+        const hasSave = load();
+
+        // speeds in px/s (1 px ≈ 0.37 m): base top ≈ 80 km/h
+        // motorcycle lineup — all below 400cc, the kind delivery riders actually use (names are the game's own)
+        // top/acc in px/s (×1.33 = km/h), tank in liters, eff = km per liter, hand = steering bonus, bump = how much potholes hurt
+        const MOTOS = [
+          {
+            id: "kalye",
+            n: "Kalye 110",
+            t: "Underbone",
+            cc: 110,
+            p: 0,
+            lv: 1,
+            top: 60,
+            acc: 15,
+            tank: 4,
+            eff: 16,
+            hand: 0,
+            bump: 1,
+            off: 0,
+            d: "Pang-umpisa. Tipid pero mabagal.",
+          },
+          {
+            id: "klik",
+            n: "Klik 125i",
+            t: "Scooter",
+            cc: 125,
+            p: 4500,
+            lv: 1,
+            top: 66,
+            acc: 16.5,
+            tank: 5.5,
+            eff: 19,
+            hand: 0.05,
+            bump: 1,
+            off: 0,
+            d: "Matipid na automatic. Sikat sa mga bagong rider.",
+          },
+          {
+            id: "rayder",
+            n: "Rayder 150 FI",
+            t: "Underbone",
+            cc: 150,
+            p: 8500,
+            lv: 2,
+            top: 77,
+            acc: 19.5,
+            tank: 4,
+            eff: 14,
+            hand: 0.1,
+            bump: 1.1,
+            off: 0,
+            d: "Pang-arangkada. Mabilis pero uhaw sa gas.",
+          },
+          {
+            id: "aerux",
+            n: "Aerux 155",
+            t: "Sport scooter",
+            cc: 155,
+            p: 10500,
+            lv: 3,
+            top: 73,
+            acc: 18.5,
+            tank: 5.5,
+            eff: 16,
+            hand: 0.18,
+            bump: 0.95,
+            off: 0,
+            d: "Sporty at maliksi sa liko at singitan.",
+          },
+          {
+            id: "nmx",
+            n: "NMX 155",
+            t: "Maxi-scooter",
+            cc: 155,
+            p: 13000,
+            lv: 3,
+            top: 72,
+            acc: 17.5,
+            tank: 7,
+            eff: 17,
+            hand: 0.1,
+            bump: 0.75,
+            off: 0.03,
+            d: "Komportable at malaking tangke. Paborito ng delivery riders.",
+          },
+          {
+            id: "pcv",
+            n: "PCV 160",
+            t: "Maxi-scooter",
+            cc: 160,
+            p: 15500,
+            lv: 4,
+            top: 74,
+            acc: 18,
+            tank: 8,
+            eff: 21,
+            hand: 0.12,
+            bump: 0.75,
+            off: 0.03,
+            d: "Pinakatipid sa klase. Smooth sa Aguinaldo Highway.",
+          },
+          {
+            id: "advx",
+            n: "ADV-X 160",
+            t: "Adventure scooter",
+            cc: 160,
+            p: 18500,
+            lv: 5,
+            top: 74,
+            acc: 18,
+            tank: 8,
+            eff: 18,
+            hand: 0.15,
+            bump: 0.35,
+            off: 0.15,
+            d: "Mataas ang suspension: halos di ramdam ang lubak. Mas mabilis sa labas ng kalsada.",
+          },
+          {
+            id: "xmx",
+            n: "XMX 300",
+            t: "Maxi-scooter",
+            cc: 292,
+            p: 34000,
+            lv: 6,
+            top: 90,
+            acc: 22.5,
+            tank: 12,
+            eff: 13,
+            hand: 0.18,
+            bump: 0.6,
+            off: 0.05,
+            d: "Malakas sa expressway. Pang-long distance na booking.",
+          },
+          {
+            id: "forz",
+            n: "Forz 350",
+            t: "Maxi-scooter",
+            cc: 330,
+            p: 46000,
+            lv: 8,
+            top: 98,
+            acc: 25,
+            tank: 11.5,
+            eff: 12,
+            hand: 0.22,
+            bump: 0.55,
+            off: 0.05,
+            d: "Pinakamalakas na pwede sa rider: 330cc, below 400.",
+          },
+        ];
+        const moto = () => MOTOS.find((m) => m.id === S.moto) || MOTOS[0];
+        const topSpeed = () => moto().top * (1 + 0.05 * S.up.eng),
+          tankL = () => moto().tank + 1.5 * S.up.tank,
+          turboMax = () => 3 + 1.5 * S.up.turbo,
+          capacity = () => 1 + S.up.box;
+        const xpNeed = (l) => 120 + l * 90;
+        const P = {
+          x: 0,
+          y: 0,
+          a: 0,
+          v: 0,
+          steer: 0,
+          fuel: 4,
+          turbo: 3,
+          crash: 0,
+          cls: 1,
+          hold: 0,
+          shake: 0,
+          bob: 0,
+          holdO: null,
+        };
+
