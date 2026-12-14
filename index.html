@@ -9960,3 +9960,23 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           } else hold.hidden = true;
         }
 
+        // ================= modal: phone app =================
+        let modal = null,
+          tab = "book";
+        function openPhone(t) {
+          tab = t || tab;
+          modal = "phone";
+          $("modal").hidden = false;
+          renderPhone();
+        }
+        function closeModal() {
+          if (modal === "photo") {
+            $("photoUI").hidden = true;
+            $("photoOut").hidden = true;
+            $("hud").hidden = false;
+            $("glare").style.visibility = "";
+          }
+          modal = null;
+          $("modal").hidden = true;
+          $("bigWrap").hidden = true;
+        }
