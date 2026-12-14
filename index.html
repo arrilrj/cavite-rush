@@ -3172,3 +3172,353 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
             return g;
           }
         }
+        // ---------- procedural PBR textures ----------
+        function cvs(n) {
+          const c = document.createElement("canvas");
+          c.width = c.height = n;
+          return c;
+        }
+        function tex(c, srgb, rep) {
+          const t = new THREE.CanvasTexture(c);
+          if (srgb) t.encoding = THREE.sRGBEncoding;
+          if (rep !== false) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.anisotropy = MAXANI;
+          return t;
+        }
+        // tileable value noise on a grid
+        function tnoise(n, cells, seed) {
+          const R = mulberry(seed),
+            g = [];
+          for (let i = 0; i < cells * cells; i++) g.push(R());
+          const out = new Float32Array(n * n);
+          for (let y = 0; y < n; y++)
+            for (let x = 0; x < n; x++) {
+              const fx = (x / n) * cells,
+                fy = (y / n) * cells,
+                ix = Math.floor(fx),
+                iy = Math.floor(fy),
+                tx = fx - ix,
+                ty = fy - iy,
+                sx = tx * tx * (3 - 2 * tx),
+                sy = ty * ty * (3 - 2 * ty);
+              const a = g[(iy % cells) * cells + (ix % cells)],
+                b = g[(iy % cells) * cells + ((ix + 1) % cells)],
+                c = g[((iy + 1) % cells) * cells + (ix % cells)],
+                d = g[((iy + 1) % cells) * cells + ((ix + 1) % cells)];
+              out[y * n + x] =
+                a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+            }
+          return out;
+        }
+        function normalFrom(h, n, str) {
+          const c = cvs(n),
+            g = c.getContext("2d"),
+            im = g.createImageData(n, n);
+          for (let y = 0; y < n; y++)
+            for (let x = 0; x < n; x++) {
+              const l = h[y * n + ((x - 1 + n) % n)],
+                r = h[y * n + ((x + 1) % n)],
+                u = h[((y - 1 + n) % n) * n + x],
+                d = h[((y + 1) % n) * n + x];
+              let dx = (l - r) * str,
+                dy = (u - d) * str,
+                dz = 1;
+              const L = Math.hypot(dx, dy, dz);
+              const i = (y * n + x) * 4;
+              im.data[i] = ((dx / L) * 0.5 + 0.5) * 255;
+              im.data[i + 1] = ((dy / L) * 0.5 + 0.5) * 255;
+              im.data[i + 2] = ((dz / L) * 0.5 + 0.5) * 255;
+              im.data[i + 3] = 255;
+            }
+          g.putImageData(im, 0, 0);
+          return tex(c, false);
+        }
+        // asphalt / concrete grit: aggregate speckle, tar seams, oil stains, hairline cracks (grayscale, multiplies vertex colors)
+        const GRIT = (() => {
+          const n = 512,
+            R = mulberry(11),
+            h = new Float32Array(n * n),
+            a = tnoise(n, 8, 1),
+            b = tnoise(n, 32, 2),
+            c = tnoise(n, 128, 3);
+          for (let i = 0; i < n * n; i++)
+            h[i] = a[i] * 0.45 + b[i] * 0.35 + c[i] * 0.2 + (R() - 0.5) * 0.25;
+          const cv = cvs(n),
+            g = cv.getContext("2d"),
+            im = g.createImageData(n, n);
+          for (let i = 0; i < n * n; i++) {
+            let v = 0.86 + (h[i] - 0.5) * 0.22;
+            if (R() < 0.03) v += 0.12;
+            if (R() < 0.02) v -= 0.15;
+            const q = Math.round(clamp(v, 0, 1) * 255);
+            im.data[i * 4] = q;
+            im.data[i * 4 + 1] = q;
+            im.data[i * 4 + 2] = q;
+            im.data[i * 4 + 3] = 255;
+          }
+          g.putImageData(im, 0, 0);
+          for (let k = 0; k < 7; k++) {
+            const x = R() * n,
+              y = R() * n,
+              r = 20 + R() * 60,
+              gr = g.createRadialGradient(x, y, 0, x, y, r);
+            gr.addColorStop(0, "rgba(0,0,0,.16)");
+            gr.addColorStop(1, "rgba(0,0,0,0)");
+            g.fillStyle = gr;
+            for (const ox of [-n, 0, n])
+              for (const oy of [-n, 0, n]) {
+                g.save();
+                g.translate(ox, oy);
+                g.fillRect(x - r, y - r, r * 2, r * 2);
+                g.restore();
+              }
+          }
+          g.strokeStyle = "rgba(20,20,20,.35)";
+          g.lineWidth = 1.2;
+          for (let k = 0; k < 9; k++) {
+            let x = R() * n,
+              y = R() * n;
+            g.beginPath();
+            g.moveTo(x, y);
+            for (let s = 0; s < 14; s++) {
+              x += (R() - 0.5) * 30;
+              y += (R() - 0.5) * 30;
+              g.lineTo(x, y);
+            }
+            g.stroke();
+          }
+          return { map: tex(cv, true), nrm: normalFrom(h, n, 5) };
+        })();
+        const WAVE = (() => {
+          const n = 256,
+            a = tnoise(n, 8, 7),
+            b = tnoise(n, 24, 8),
+            h = new Float32Array(n * n);
+          for (let i = 0; i < n * n; i++) h[i] = a[i] * 0.6 + b[i] * 0.4;
+          return normalFrom(h, n, 3);
+        })();
+        const vcMat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          map: GRIT.map,
+          normalMap: GRIT.nrm,
+          normalScale: new THREE.Vector2(0.3, 0.3),
+          roughness: 0.95,
+          metalness: 0,
+          envMapIntensity: 0.4,
+        });
+        const waterMat = new THREE.MeshStandardMaterial({
+          color: lin("#1f4a57"),
+          roughness: 0.05,
+          metalness: 0.15,
+          normalMap: WAVE,
+          normalScale: new THREE.Vector2(0.35, 0.35),
+          envMapIntensity: 1.3,
+        });
+        function shapeMesh(P, h, color, mat, div) {
+          div = div || 30;
+          const sh = new THREE.Shape(
+            P.map(([x, y]) => new THREE.Vector2(x, -y)),
+          );
+          const g = new THREE.ShapeGeometry(sh);
+          g.rotateX(-Math.PI / 2);
+          g.translate(0, h, 0);
+          const uv = g.attributes.uv;
+          for (let i = 0; i < uv.count; i++)
+            uv.setXY(i, uv.getX(i) / div, uv.getY(i) / div);
+          const m = new THREE.Mesh(
+            g,
+            mat ||
+              new THREE.MeshStandardMaterial({
+                color: lin(color),
+                map: GRIT.map,
+                normalMap: GRIT.nrm,
+                roughness: 0.95,
+              }),
+          );
+          m.receiveShadow = true;
+          scene.add(m);
+          return m;
+        }
+
+        // building facades: 4×4 window cells per tile, cell (0,0) kept plain for roofs/trees.
+        // Manila look: painted plaster with grime streaks, aluminum frames, iron grilles, wall-mounted aircon units.
+        function facade(kind) {
+          const n = 512,
+            cs = 128,
+            R = mulberry(kind === "lit" ? 9 : kind === "rough" ? 3 : 3),
+            c = cvs(n),
+            g = c.getContext("2d");
+          const base =
+            kind === "lit"
+              ? "#000"
+              : kind === "rough"
+                ? "rgb(225,225,225)"
+                : "#fff";
+          g.fillStyle = base;
+          g.fillRect(0, 0, n, n);
+          if (kind === "color") {
+            const h = tnoise(n, 16, 21),
+              im = g.getImageData(0, 0, n, n);
+            for (let i = 0; i < n * n; i++) {
+              const v = Math.round(
+                232 + (h[i] - 0.5) * 40 + (Math.random() - 0.5) * 10,
+              );
+              im.data[i * 4] = v;
+              im.data[i * 4 + 1] = v;
+              im.data[i * 4 + 2] = v;
+            }
+            g.putImageData(im, 0, 0);
+          }
+          for (let j = 0; j < 4; j++)
+            for (let i = 0; i < 4; i++) {
+              if (i === 0 && j === 0) continue;
+              const x = i * cs,
+                y = j * cs,
+                wx = x + 24,
+                wy = y + 28,
+                ww = 80,
+                wh = 62;
+              const ac = R() < 0.3,
+                gr = R() < 0.85,
+                lit = R() < 0.55,
+                warm = R() < 0.7;
+              if (kind === "color") {
+                g.fillStyle = "rgba(60,50,40,.22)";
+                g.fillRect(wx + 6, wy + wh, ww - 12, cs - wh - 28);
+                if (R() < 0.3) {
+                  g.fillStyle = "rgba(200,60,50,.85)";
+                  g.fillRect(wx - 8, wy - 14, ww + 16, 12);
+                  g.fillStyle = "rgba(255,255,255,.6)";
+                  for (let k = 0; k < ww + 16; k += 16)
+                    g.fillRect(wx - 8 + k, wy - 14, 8, 12);
+                } // grime streak + striped window awning
+                g.fillStyle = "#d8d8d4";
+                g.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
+                const gg = g.createLinearGradient(wx, wy, wx + ww, wy + wh);
+                gg.addColorStop(0, "#5b7287");
+                gg.addColorStop(0.5, "#33475a");
+                gg.addColorStop(1, "#6f8597");
+                g.fillStyle = gg;
+                g.fillRect(wx, wy, ww, wh);
+                g.fillStyle = "#c9cbc8";
+                g.fillRect(wx + ww / 2 - 2, wy, 4, wh);
+                if (gr) {
+                  g.strokeStyle = "#2b2b2b";
+                  g.lineWidth = 3;
+                  for (let k = 1; k < 6; k++) {
+                    g.beginPath();
+                    g.moveTo(wx + (k * ww) / 6, wy - 2);
+                    g.lineTo(wx + (k * ww) / 6, wy + wh + 2);
+                    g.stroke();
+                  }
+                  g.beginPath();
+                  g.moveTo(wx, wy + wh / 2);
+                  g.lineTo(wx + ww, wy + wh / 2);
+                  g.stroke();
+                }
+                if (ac) {
+                  g.fillStyle = "#e9e9e4";
+                  g.fillRect(wx + 10, wy + wh + 6, 44, 26);
+                  g.fillStyle = "#9a9c98";
+                  for (let k = 0; k < 5; k++)
+                    g.fillRect(wx + 13, wy + wh + 9 + k * 4.5, 38, 2);
+                }
+                g.fillStyle = "rgba(0,0,0,.18)";
+                g.fillRect(x, y + cs - 10, cs, 10);
+              } else if (kind === "rough") {
+                g.fillStyle = "rgb(40,40,40)";
+                g.fillRect(wx, wy, ww, wh);
+                if (ac) {
+                  g.fillStyle = "rgb(150,150,150)";
+                  g.fillRect(wx + 10, wy + wh + 6, 44, 26);
+                }
+              } else if (lit) {
+                g.fillStyle = warm ? "#ffcf7a" : "#d6ecff";
+                g.fillRect(wx, wy, ww, wh);
+                if (gr) {
+                  g.fillStyle = "#000";
+                  for (let k = 1; k < 6; k++)
+                    g.fillRect(wx + (k * ww) / 6 - 1.5, wy, 3, wh);
+                }
+              }
+            }
+          g.fillStyle =
+            kind === "lit"
+              ? "#000"
+              : kind === "rough"
+                ? "rgb(235,235,235)"
+                : "#eeeeea";
+          g.fillRect(0, 0, cs, cs);
+          return tex(c, kind !== "rough");
+        }
+        function glassTex(kind) {
+          const n = 512,
+            c = cvs(n),
+            g = c.getContext("2d"),
+            R = mulberry(kind === "lit" ? 44 : 33);
+          g.fillStyle =
+            kind === "lit"
+              ? "#000"
+              : kind === "rough"
+                ? "rgb(30,30,30)"
+                : "#9fb6c8";
+          g.fillRect(0, 0, n, n);
+          for (let j = 0; j < 4; j++)
+            for (let i = 0; i < 4; i++) {
+              const x = i * 128,
+                y = j * 128;
+              if (kind === "color") {
+                const v = R() * 25;
+                g.fillStyle = `rgb(${70 + v},${100 + v},${122 + v})`;
+                g.fillRect(x + 4, y + 4, 120, 104);
+                g.fillStyle = "rgba(255,255,255,.08)";
+                g.fillRect(x + 4, y + 4, 120, 30);
+                g.fillStyle = "#c5ccd2";
+                g.fillRect(x, y + 108, 128, 20);
+                g.fillRect(x, y, 4, 128);
+              } else if (kind === "lit") {
+                if (R() < 0.5) {
+                  g.fillStyle = R() < 0.6 ? "#fff2d0" : "#d8eaff";
+                  g.fillRect(x + 4, y + 4, 120, 104);
+                }
+              } else {
+                g.fillStyle = "rgb(200,200,200)";
+                g.fillRect(x, y + 108, 128, 20);
+                g.fillRect(x, y, 4, 128);
+              }
+            }
+          g.fillStyle =
+            kind === "lit"
+              ? "#000"
+              : kind === "rough"
+                ? "rgb(230,230,230)"
+                : "#b9bcbd";
+          g.fillRect(0, 0, 128, 128);
+          return tex(c, kind !== "rough");
+        }
+        // UVs: plain corner is u∈[0,.25], v∈[.75,1] (canvas top-left with flipY)
+        // window recesses: a normal map derived from the roughness layout (windows sit lower than the wall)
+        function nrmFromImg(img, str) {
+          const n = img.width,
+            g = img.getContext("2d").getImageData(0, 0, n, n).data,
+            h = new Float32Array(n * n);
+          for (let i = 0; i < n * n; i++) h[i] = g[i * 4 + 1] / 255;
+          // soften edges a little so the bevel reads as a frame, not a hard line
+          const b = new Float32Array(n * n);
+          for (let y = 0; y < n; y++)
+            for (let x = 0; x < n; x++) {
+              let s = 0;
+              for (let k = -2; k <= 2; k++)
+                s +=
+                  h[y * n + ((x + k + n) % n)] + h[((y + k + n) % n) * n + x];
+              b[y * n + x] = s / 10;
+            }
+          return normalFrom(b, n, str);
+        }
+        const FACE_R = facade("rough"),
+          GLASS_R = glassTex("rough");
+        const bMat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          map: facade("color"),
+          roughnessMap: FACE_R,
+          normalMap: nrmFromImg(FACE_R.image, 6),
