@@ -4745,3 +4745,69 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
             }
           }
         }
+        // ---------- billboards along CAVITEX / CALAX ----------
+        function buildBillboards() {
+          const R = mulberry(99);
+          for (const r of roads) {
+            if (r.c > 0) continue;
+            let acc = 0,
+              k = 0;
+            for (let i = 0; i < r.p.length - 1; i++) {
+              const [ax, ay] = r.p[i],
+                [bx, by] = r.p[i + 1];
+              const L = Math.hypot(bx - ax, by - ay),
+                ux = (bx - ax) / L,
+                uy = (by - ay) / L,
+                nx = -uy,
+                ny = ux;
+              for (let d = (420 - acc) % 420; d < L; d += 420) {
+                const side = k++ % 2 ? 1 : -1,
+                  o = side * (WID[0] / 2 + SWW[0] + 8),
+                  x = ax + ux * d + nx * o,
+                  y = ay + uy * d + ny * o;
+                if (isWater(x, y) || roadAt(x, y) || obsNear(x, y, 12))
+                  continue;
+                const gb = STRT.at(x, y),
+                  a = Math.atan2(uy, ux);
+                for (const q of [-7, 7])
+                  orientedBox(
+                    gb,
+                    x + ux * q,
+                    y + uy * q,
+                    0,
+                    0.8,
+                    0.8,
+                    0,
+                    22,
+                    [0.4, 0.42, 0.45],
+                  );
+                orientedBox(
+                  gb,
+                  x + nx * side * 0.6,
+                  y + ny * side * 0.6,
+                  a,
+                  25,
+                  0.8,
+                  18,
+                  29,
+                  [0.25, 0.27, 0.3],
+                );
+                signQuad(
+                  SIGNT.at(x, y),
+                  x,
+                  y,
+                  -nx * side,
+                  -ny * side,
+                  12,
+                  18.3,
+                  28.7,
+                  bbUV(Math.floor(R() * 8)),
+                  [1, 1, 1],
+                  0.1,
+                );
+                addObs({ x, y, r: 0, br: 13 });
+              }
+              acc = (acc + L) % 420;
+            }
+          }
+        }
