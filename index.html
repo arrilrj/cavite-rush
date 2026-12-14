@@ -1959,3 +1959,78 @@
         const inAirport = (x, y) => inPoly(x, y, AIRPORT);
         const inMM = (x, y) => inPoly(x, y, MMB);
 
+        // ================= segment grid =================
+        const G = 320,
+          GC = Math.ceil(WW / G),
+          GR = Math.ceil(WH / G);
+        const segGrid = Array.from({ length: GC * GR }, () => []);
+        const SEGS = [];
+        function addSeg(ax, ay, bx, by, c, road) {
+          const s = {
+            ax,
+            ay,
+            bx,
+            by,
+            c,
+            w: WID[c],
+            road,
+            id: SEGS.length,
+            ts: [],
+          };
+          SEGS.push(s);
+          const m = s.w / 2 + 6;
+          const x0 = Math.max(0, Math.floor((Math.min(ax, bx) - m) / G)),
+            x1 = Math.min(GC - 1, Math.floor((Math.max(ax, bx) + m) / G));
+          const y0 = Math.max(0, Math.floor((Math.min(ay, by) - m) / G)),
+            y1 = Math.min(GR - 1, Math.floor((Math.max(ay, by) + m) / G));
+          const len = Math.hypot(bx - ax, by - ay);
+          for (let y = y0; y <= y1; y++)
+            for (let x = x0; x <= x1; x++) {
+              const cx = (x + 0.5) * G,
+                cy = (y + 0.5) * G;
+              if (len > G && segD(cx, cy, ax, ay, bx, by) > G * 0.75 + m)
+                continue;
+              segGrid[y * GC + x].push(s.id);
+            }
+          return s;
+        }
+        roads.forEach((r) => {
+          for (let i = 0; i < r.p.length - 1; i++)
+            addSeg(r.p[i][0], r.p[i][1], r.p[i + 1][0], r.p[i + 1][1], r.c, r);
+        });
+        function cellSegs(x, y) {
+          const cx = Math.floor(x / G),
+            cy = Math.floor(y / G);
+          if (cx < 0 || cy < 0 || cx >= GC || cy >= GR) return [];
+          return segGrid[cy * GC + cx];
+        }
+        function roadAt(x, y) {
+          let best = null;
+          for (const id of cellSegs(x, y)) {
+            const s = SEGS[id];
+            const d = segD(x, y, s.ax, s.ay, s.bx, s.by);
+            if (d < s.w / 2 && (!best || s.c < best.c)) best = s;
+          }
+          return best;
+        }
+        function nearestRoadEdge(x, y) {
+          let bd = 1e9,
+            ang = 0;
+          const cx = Math.floor(x / G),
+            cy = Math.floor(y / G);
+          for (let j = cy - 1; j <= cy + 1; j++)
+            for (let i = cx - 1; i <= cx + 1; i++) {
+              if (i < 0 || j < 0 || i >= GC || j >= GR) continue;
+              for (const id of segGrid[j * GC + i]) {
+                const s = SEGS[id];
+                const d =
+                  segD(x, y, s.ax, s.ay, s.bx, s.by) - s.w / 2 - SWW[s.c];
+                if (d < bd) {
+                  bd = d;
+                  ang = Math.atan2(s.by - s.ay, s.bx - s.ax);
+                }
+              }
+            }
+          return [bd, ang];
+        }
+
