@@ -2383,3 +2383,155 @@
           return { path, len };
         }
 
+        // ================= places =================
+        const CITIES = [
+          ["Dasmariñas", 14.3294, 120.9367, 1],
+          ["Dasmariñas", 14.3015, 120.9567, 1],
+          ["Dasmariñas", 14.333, 120.98, 0],
+          ["Dasmariñas", 14.32, 120.999, 0],
+          ["Dasmariñas", 14.347, 120.955, 0],
+          ["Imus", 14.4297, 120.9367, 1],
+          ["Imus", 14.408, 120.952, 0],
+          ["Bacoor", 14.458, 120.95, 1],
+          ["Bacoor", 14.42, 120.98, 0],
+          ["Kawit", 14.4461, 120.9031, 1],
+          ["Cavite City", 14.479, 120.8945, 1],
+          ["Noveleta", 14.43, 120.88, 1],
+          ["Rosario", 14.415, 120.852, 1],
+          ["Tanza", 14.4, 120.845, 1],
+          ["General Trias", 14.3869, 120.8811, 1],
+          ["General Trias", 14.35, 120.9, 0],
+          ["Trece Martires", 14.28, 120.8667, 1],
+          ["Silang", 14.2297, 120.974, 1],
+          ["Silang", 14.26, 121.01, 0],
+          ["Gen. Mariano Alvarez", 14.3, 121.0, 1],
+          ["Carmona", 14.3133, 121.0575, 1],
+        ].map(([n, a, b, s]) => {
+          const [x, y] = ll(a, b);
+          return { n, x, y, s };
+        });
+        const CITY_NAMES = [...new Set(CITIES.map((c) => c.n))];
+        function cityAt(x, y) {
+          let b = null,
+            bd = 1e18;
+          for (const c of CITIES) {
+            const d = (c.x - x) ** 2 + (c.y - y) ** 2;
+            if (d < bd) {
+              bd = d;
+              b = c;
+            }
+          }
+          return b.n;
+        }
+        const POI = [
+          ["SM City Dasmariñas", 14.3015, 120.9567],
+          ["Robinsons Place Dasmariñas", 14.304, 120.952],
+          ["Dasmariñas City Hall", 14.3294, 120.9367],
+          ["DLSU Dasmariñas", 14.3245, 120.9585],
+          ["Salawag Crossing", 14.333, 120.98],
+          ["Paliparan", 14.318, 120.995],
+          ["Dasma Bayan Market", 14.325, 120.945],
+          ["Salitran", 14.347, 120.9555],
+          ["Burol Main", 14.34, 120.933],
+          ["Sampaloc", 14.31, 120.956],
+          ["Manila Memorial Park", 14.3095, 120.9435],
+          ["Eagle Ridge Golf", 14.314, 120.905],
+          ["Gen. Trias City Hall", 14.3869, 120.8811],
+          ["Gen. Trias Public Market", 14.383, 120.885],
+          ["CALAX Gen. Trias Exit", 14.375, 120.905],
+          ["Imus City Hall", 14.4297, 120.9367],
+          ["Robinsons Place Imus", 14.406, 120.9475],
+          ["Anabu", 14.408, 120.947],
+          ["SM City Bacoor", 14.444, 120.956],
+          ["Bacoor Molino", 14.423, 120.965],
+          ["Zapote Bridge", 14.4605, 120.9765],
+          ["Aguinaldo Shrine, Kawit", 14.4461, 120.9031],
+          ["Cavite City Proper", 14.479, 120.8945],
+          ["Noveleta Plaza", 14.43, 120.88],
+          ["Rosario Crossing", 14.418, 120.857],
+          ["Tanza Crossing", 14.405, 120.848],
+          ["Trece Martires Capitol", 14.29, 120.87],
+          ["Silang Crossing", 14.2297, 120.974],
+          ["GMA Town Center", 14.304, 120.995],
+          ["Carmona Crossing", 14.3135, 121.0575],
+          ["Daang Hari, Bacoor", 14.398, 120.985],
+          ["Governor's Drive, Tanza", 14.305, 120.885],
+          ["Congressional Rd, GMA", 14.29, 121.005],
+          ["Dasma-Imus Boundary", 14.365, 120.956],
+        ].map(([n, a, b]) => {
+          const [x, y] = ll(a, b);
+          const node = nearestNode(x, y, true);
+          return {
+            n,
+            x: NX[node],
+            y: NY[node],
+            ox: x,
+            oy: y,
+            node,
+            city: cityAt(x, y),
+          };
+        });
+        const GAS = [
+          [14.302, 120.9585],
+          [14.33, 120.956],
+          [14.347, 120.956],
+          [14.42, 120.948],
+          [14.44, 120.954],
+          [14.305, 120.98],
+          [14.31, 120.93],
+          [14.314, 120.905],
+          [14.4297, 120.935],
+          [14.3869, 120.883],
+          [14.28, 120.964],
+          [14.402, 121.01],
+        ].map(([a, b]) => {
+          const [x, y] = ll(a, b);
+          const n = nearestNode(x, y, true);
+          const nx = NX[n],
+            ny = NY[n];
+          let s = roadAt(nx, ny);
+          let ang = s ? Math.atan2(s.by - s.ay, s.bx - s.ax) : 0;
+          const w = s ? s.w : 40;
+          return {
+            x: nx - Math.sin(ang) * (w / 2 + 22),
+            y: ny + Math.cos(ang) * (w / 2 + 22),
+            ang,
+          };
+        });
+        const CBD = [
+          [14.3015, 120.9567, 650],
+          [14.3294, 120.9367, 520],
+          [14.3245, 120.9585, 380],
+          [14.4297, 120.9367, 480],
+          [14.456, 120.944, 520],
+          [14.2297, 120.974, 300],
+          [14.3869, 120.8811, 340],
+          [14.3133, 121.0575, 300],
+          [14.304, 120.995, 320],
+        ].map(([a, b, r]) => {
+          const [x, y] = ll(a, b);
+          return { x, y, r };
+        });
+        function density(x, y) {
+          let m = 0;
+          for (const c of CBD) {
+            const d2 = ((x - c.x) ** 2 + (y - c.y) ** 2) / (c.r * c.r);
+            m = Math.max(m, Math.exp(-d2));
+          }
+          return m;
+        }
+        const NROADS = roads.filter((r) => r.c <= 2);
+        NROADS.forEach((r) => {
+          r.cum = [0];
+          for (let i = 1; i < r.p.length; i++)
+            r.cum.push(
+              r.cum[i - 1] +
+                Math.hypot(
+                  r.p[i][0] - r.p[i - 1][0],
+                  r.p[i][1] - r.p[i - 1][1],
+                ),
+            );
+          r.len = r.cum[r.cum.length - 1];
+        });
+        const LANES = [[10.5, 31.5], [13.5], [9.5]];
+
