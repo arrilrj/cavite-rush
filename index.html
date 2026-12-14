@@ -8381,3 +8381,228 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
             tags.push("Ulan +20%");
           }
           if (drops[drops.length - 1].city === surge.city) {
+            mult *= 1.4;
+            tags.push("Surge x1.4");
+          }
+          if (kind === "rush") {
+            mult *= 1.9;
+            tags.unshift("⚡ RUSH x1.9");
+          }
+          if (kind === "multi") tags.unshift(`📍 ${drops.length} DROP-OFF`);
+          if (kind === "pabili") tags.unshift(`🛍️ PABILI ${peso(cost)}`);
+          const pay = Math.round(
+            (50 + 16 * km) * mult +
+              (kind === "multi" ? 35 * (drops.length - 1) : 0) +
+              (kind === "pabili" ? 40 : 0),
+          );
+          const limit = Math.round(
+            (((l1 + l2) / 47) * 1.3 + 30 + (drops.length - 1) * 12) *
+              T.t *
+              (T.heavy ? 1.1 : 1) *
+              (kind === "rush" ? 0.62 : 1),
+          );
+          return {
+            id: oid++,
+            T,
+            item: pick(T.items),
+            cust: pick(NAMES),
+            A,
+            B,
+            drops,
+            di: 0,
+            kind,
+            cost,
+            km,
+            l1,
+            l2,
+            pay,
+            limit,
+            tags,
+            exp: 70 + rint(0, 30),
+          };
+        }
+        function accept(o) {
+          if (active.length >= capacity()) {
+            toast(
+              `Puno na ang box mo (${capacity()} max). Mag-upgrade sa Garahe.`,
+              "bad",
+            );
+            return false;
+          }
+          offers = offers.filter((x) => x !== o);
+          o.stage = "pickup";
+          o.el = 0;
+          o.cond = 100;
+          active.push(o);
+          focus = active.length - 1;
+          routeT = 0;
+          sfx("accept");
+          toast(`Tinanggap: ${o.T.e} ${o.item} para kay ${o.cust}`, "good");
+          renderOrders();
+          return true;
+        }
+        function cancelOrder(o) {
+          active = active.filter((x) => x !== o);
+          focus = 0;
+          addRating(1);
+          S.streak = 0;
+          toast("Kinansela ang order. Bumaba ang rating mo.", "bad");
+          renderOrders();
+        }
+        function addRating(st) {
+          S.rsum += st;
+          S.rn += 1;
+          if (S.rn > 40) {
+            S.rsum *= 40 / S.rn;
+            S.rn = 40;
+          }
+        }
+        function completeOrder(o) {
+          const rem = o.limit - o.el,
+            onTime = rem >= 0;
+          let base = o.pay * (1 - (1 - o.cond / 100) * 0.6);
+          const lines = [["Bayad sa byahe", Math.round(base)]];
+          if (o.cost) lines.push(["Bayad sa pinamili", o.cost]);
+          let bonus = 0;
+          if (onTime && rem / o.limit > 0.3) {
+            bonus = Math.round(o.pay * 0.15);
+            lines.push(["Mabilis na hatid", bonus]);
+          }
+          if (!onTime) {
+            const pen = -Math.round(base * 0.4);
+            lines.push(["Late", pen]);
+            base += pen;
+            S.streak = 0;
+            S.stats.late++;
+          } else {
+            S.streak++;
+            S.stats.ontime++;
+          }
+          const sm = 1 + Math.min(S.streak, 10) * 0.05;
+          const streakAdd = Math.round((base + bonus) * (sm - 1));
+          if (streakAdd > 0)
+            lines.push([`Streak x${sm.toFixed(2)}`, streakAdd]);
+          let tip = 0;
+          if (onTime && o.cond > 60 && rnd() < 0.6) {
+            tip = pick([20, 20, 30, 50, 50, 100, 150]);
+            lines.push(["Tip ni " + o.cust, tip]);
+            S.stats.tips += tip;
+          }
+          const total =
+            Math.max(10, Math.round(base + bonus + streakAdd + tip)) +
+            (o.cost || 0);
+          const stars = onTime
+            ? o.cond > 85
+              ? 5
+              : o.cond > 55
+                ? 4
+                : 3
+            : rem < -o.limit * 0.3
+              ? 2
+              : 3;
+          addRating(stars);
+          S.money += total;
+          S.dayEarn += total;
+          S.stats.earn += total;
+          S.stats.del++;
+          S.stats.best = Math.max(S.stats.best, total);
+          gainXP(Math.round(25 + o.km * 14 + (onTime ? 15 : 0)));
+          missionEvent("del", 1);
+          if (o.T.k === "food") missionEvent("food", 1);
+          missionEvent("earn", 0);
+          missionEvent("ontime", 0);
+          missionEvent("city", 1, o.B.city);
+          active = active.filter((x) => x !== o);
+          focus = 0;
+          renderOrders();
+          sfx("cash");
+          showReceipt(o, lines, total, stars);
+          setTimeout(() => toast(`💬 ${o.cust}: "${pick(NOTES_DROP)}"`), 900);
+          save();
+        }
+        function gainXP(x) {
+          S.xp += x;
+          while (S.xp >= xpNeed(S.lvl)) {
+            S.xp -= xpNeed(S.lvl);
+            S.lvl++;
+            const b = S.lvl * 100;
+            S.money += b;
+            sfx("level");
+            const un = TYPES.find((t) => t.lv === S.lvl);
+            toast(
+              `⭐ LEVEL ${S.lvl}! +₱${b} bonus` +
+                (un ? ` · Bagong order type: ${un.e} ${un.n}` : ""),
+              "gold",
+            );
+          }
+        }
+
+        const MT = [
+          {
+            k: "del",
+            g: () => rint(4, 7),
+            n: (c) => `Mag-deliver ng ${c} orders`,
+            r: (c) => c * 90,
+          },
+          {
+            k: "food",
+            g: () => rint(2, 4),
+            n: (c) => `Mag-deliver ng ${c} food orders`,
+            r: (c) => c * 120,
+          },
+          {
+            k: "earn",
+            g: () => rint(8, 14) * 100 + S.lvl * 150,
+            n: (c) => `Kumita ng ₱${c.toLocaleString()} ngayong araw`,
+            r: (c) => Math.round(c * 0.2),
+          },
+          {
+            k: "km",
+            g: () => rint(10, 20),
+            n: (c) => `Bumyahe ng ${c} km`,
+            r: (c) => c * 18,
+          },
+          {
+            k: "ontime",
+            g: () => rint(3, 5),
+            n: (c) => `${c} on-time na sunod-sunod`,
+            r: (c) => c * 140,
+          },
+          {
+            k: "city",
+            g: () => 2,
+            n: (c, x) => `Mag-deliver sa ${x} (${c}x)`,
+            r: (c) => c * 200,
+          },
+        ];
+        function newMissions() {
+          const ks = [...MT].sort(() => rnd() - 0.5).slice(0, 3);
+          S.missions = ks.map((m) => {
+            const goal = m.g();
+            const city = pick(CITY_NAMES);
+            return { k: m.k, goal, prog: 0, city, done: false };
+          });
+        }
+        function missionEvent(k, amt, city) {
+          if (!S.missions) return;
+          for (const m of S.missions) {
+            if (m.done || m.k !== k) continue;
+            if (k === "earn") m.prog = S.dayEarn;
+            else if (k === "ontime") m.prog = S.streak;
+            else if (k === "city") {
+              if (city === m.city) m.prog += amt;
+            } else m.prog += amt;
+            if (m.prog >= m.goal) {
+              m.done = true;
+              const def = MT.find((x) => x.k === m.k);
+              const r = def.r(m.goal);
+              S.money += r;
+              sfx("level");
+              toast(
+                `🎯 Mission tapos: ${def.n(m.goal, m.city)} · +₱${r}`,
+                "gold",
+              );
+            }
+          }
+        }
+
