@@ -4153,3 +4153,282 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
                 if (o === s) continue;
                 const sameLine = o.road === s.road && (s.c < 3 || par(o, s));
                 if (sameLine) {
+                  if (sharesEnd(o, ex, ey)) cont = true;
+                  continue;
+                }
+                if (segD(ex, ey, o.ax, o.ay, o.bx, o.by) < o.w / 2 + 14) {
+                  const h = o.w / 2 + 12;
+                  eg.push([de - h, de + h]);
+                }
+              }
+              for (const g of eg) {
+                gaps.push(g);
+                if (cont) zeb.push(g);
+              }
+            }
+            for (const [g0, g1] of zeb) {
+              const a = Math.max(0, g0) + 0.8,
+                b = Math.min(L, g1) - 0.4;
+              if (b - a < 3) continue;
+              for (const side of [-1, 1]) {
+                const o = side * (s.w / 2 + sw / 2),
+                  half = sw / 2 + 1.2;
+                for (let d = a; d < b; d += 2.4) {
+                  const cx = s.ax + ux * d + nx * o,
+                    cy = s.ay + uy * d + ny * o;
+                  T.at(cx, cy).flatSeg(
+                    cx - nx * half,
+                    cy - ny * half,
+                    cx + nx * half,
+                    cy + ny * half,
+                    1.2,
+                    0.72,
+                    ZEB,
+                  );
+                }
+              }
+            }
+            let wet = false;
+            for (const R of RIVERS) {
+              const b = R.bb;
+              if (
+                !(
+                  Math.max(s.ax, s.bx) < b[0] ||
+                  Math.min(s.ax, s.bx) > b[2] ||
+                  Math.max(s.ay, s.by) < b[1] ||
+                  Math.min(s.ay, s.by) > b[3]
+                )
+              )
+                wet = true;
+            }
+            const step = wet ? 12 : 180;
+            for (let d0 = 0; d0 < L; d0 += step) {
+              let pcs = [[d0, Math.min(L, d0 + step)]];
+              for (const g of gaps) {
+                const np = [];
+                for (const [a, b] of pcs) {
+                  if (g[1] <= a || g[0] >= b) {
+                    np.push([a, b]);
+                    continue;
+                  }
+                  if (g[0] > a) np.push([a, g[0]]);
+                  if (g[1] < b) np.push([g[1], b]);
+                }
+                pcs = np;
+              }
+              for (const [a, b] of pcs) {
+                if (b - a < 0.8) continue;
+                for (const side of [-1, 1]) {
+                  const o = side * (s.w / 2 + sw / 2),
+                    x0 = s.ax + ux * a + nx * o,
+                    y0 = s.ay + uy * a + ny * o,
+                    x1 = s.ax + ux * b + nx * o,
+                    y1 = s.ay + uy * b + ny * o;
+                  const gb = T.at((x0 + x1) / 2, (y0 + y1) / 2);
+                  gb.flatSeg(x0, y0, x1, y1, sw, SWH, SWC);
+                  const ci = side * (s.w / 2),
+                    cx0 = s.ax + ux * a + nx * ci,
+                    cy0 = s.ay + uy * a + ny * ci,
+                    cx1 = s.ax + ux * b + nx * ci,
+                    cy1 = s.ay + uy * b + ny * ci;
+                  gb.quad(
+                    [cx0, RH[s.c], cy0],
+                    [cx1, RH[s.c], cy1],
+                    [cx1, SWH, cy1],
+                    [cx0, SWH, cy0],
+                    CURBC,
+                    [(x0 + x1) / 2, 0.7, (y0 + y1) / 2],
+                  );
+                  if (wet && isWater((x0 + x1) / 2, (y0 + y1) / 2)) {
+                    const po = side * (s.w / 2 + sw - 0.5);
+                    orientedBox(
+                      gb,
+                      s.ax + (ux * (a + b)) / 2 + nx * po,
+                      s.ay + (uy * (a + b)) / 2 + ny * po,
+                      Math.atan2(uy, ux),
+                      b - a + 0.1,
+                      1,
+                      SWH,
+                      SWH + 3.2,
+                      PARC,
+                    );
+                    if (Math.floor(a / 48) !== Math.floor(b / 48)) {
+                      const lx = s.ax + ux * b + nx * po,
+                        ly = s.ay + uy * b + ny * po;
+                      orientedBox(
+                        gb,
+                        lx,
+                        ly,
+                        0,
+                        0.5,
+                        0.5,
+                        SWH,
+                        SWH + 16,
+                        [0.35, 0.37, 0.4],
+                      );
+                      orientedBox(
+                        SIGNT.at(lx, ly),
+                        lx - nx * side * 1.5,
+                        ly - ny * side * 1.5,
+                        0,
+                        1.6,
+                        1.6,
+                        SWH + 15.4,
+                        SWH + 16,
+                        [1, 1, 1],
+                        LAMPUV,
+                      );
+                      LAMPS.push(
+                        lx - nx * side * 1.5,
+                        SWH + 15.2,
+                        ly - ny * side * 1.5,
+                      );
+                    }
+                  }
+                }
+              }
+            }
+          }
+          // street lights along EDSA and avenues
+          for (const r of roads) {
+            if (r.c > 1) continue;
+            let acc = 0;
+            for (let i = 0; i < r.p.length - 1; i++) {
+              const [ax, ay] = r.p[i],
+                [bx, by] = r.p[i + 1];
+              const L = Math.hypot(bx - ax, by - ay),
+                ux = (bx - ax) / L,
+                uy = (by - ay) / L,
+                nx = -uy,
+                ny = ux;
+              for (let d = (130 - acc) % 130; d < L; d += 130) {
+                for (const side of r.c === 0 ? [-1, 1] : [1]) {
+                  const o = side * (WID[r.c] / 2 + SWW[r.c] - 1.2),
+                    x = ax + ux * d + nx * o,
+                    y = ay + uy * d + ny * o;
+                  if (isWater(x, y) || roadAt(x, y)) continue;
+                  const gb = T.at(x, y);
+                  orientedBox(
+                    gb,
+                    x,
+                    y,
+                    0,
+                    0.5,
+                    0.5,
+                    SWH,
+                    SWH + 20,
+                    [0.42, 0.44, 0.47],
+                  );
+                  const ax2 = x - nx * side * 3,
+                    ay2 = y - ny * side * 3;
+                  orientedBox(
+                    gb,
+                    ax2,
+                    ay2,
+                    Math.atan2(ny, nx),
+                    6,
+                    0.35,
+                    SWH + 19.6,
+                    SWH + 20,
+                    [0.42, 0.44, 0.47],
+                  );
+                  orientedBox(
+                    SIGNT.at(x, y),
+                    x - nx * side * 5.6,
+                    y - ny * side * 5.6,
+                    Math.atan2(ny, nx),
+                    2,
+                    1,
+                    SWH + 19.1,
+                    SWH + 19.6,
+                    [1, 1, 1],
+                    LAMPUV,
+                  );
+                  LAMPS.push(
+                    x - nx * side * 5.6,
+                    SWH + 18.8,
+                    y - ny * side * 5.6,
+                  );
+                  addObs({ x, y, r: 0.5, br: 1 });
+                }
+              }
+              acc = (acc + L) % 130;
+            }
+          }
+          // gas stations
+          const gg = new GB(1 / 24);
+          for (const g of GAS) {
+            const ca = Math.cos(g.ang),
+              sa = Math.sin(g.ang);
+            const P = (lx, ly) => [
+              g.x + lx * ca - ly * sa,
+              g.y + lx * sa + ly * ca,
+            ];
+            const pad = new GB();
+            const c = [P(-16, -11), P(16, -11), P(16, 11), P(-16, 11)];
+            gg.quad(
+              [c[0][0], 0.3, c[0][1]],
+              [c[1][0], 0.3, c[1][1]],
+              [c[2][0], 0.3, c[2][1]],
+              [c[3][0], 0.3, c[3][1]],
+              [0.72, 0.72, 0.7],
+              [g.x, -50, g.y],
+            );
+            for (const [lx, ly] of [
+              [-12, -8],
+              [12, -8],
+              [-12, 8],
+              [12, 8],
+            ]) {
+              const [x, y] = P(lx, ly);
+              gg.box(x, 6, y, 0.8, 12, 0.8, [0.9, 0.9, 0.9]);
+            }
+            const roofPts = [P(-15, -10), P(15, -10), P(15, 10), P(-15, 10)];
+            const rf = (h) => roofPts.map(([x, y]) => [x, h, y]);
+            const top = rf(13.2),
+              bot = rf(12),
+              ref = [g.x, 12.6, g.y];
+            gg.quad(top[0], top[1], top[2], top[3], [0.18, 0.48, 0.84], ref);
+            gg.quad(bot[0], bot[1], bot[2], bot[3], [0.95, 0.95, 0.95], ref);
+            for (let i = 0; i < 4; i++) {
+              const j = (i + 1) % 4;
+              gg.quad(bot[i], bot[j], top[j], top[i], [0.18, 0.48, 0.84], ref);
+            }
+            for (const ly of [-4, 4]) {
+              const [x, y] = P(0, ly);
+              gg.box(x, 2, y, 2, 4, 1.2, [0.95, 0.75, 0.2]);
+            }
+          }
+          {
+            const gm2 = new THREE.Mesh(gg.geo(), vcMat);
+            gm2.castShadow = gm2.receiveShadow = true;
+            scene.add(gm2);
+          }
+          buildRail();
+          buildMalls();
+          buildBillboards();
+          ROADT.build();
+          STRT.build();
+          SIGNT.build();
+          WATERT.build();
+          // night glow sprites for every street lamp
+          const lg = new THREE.BufferGeometry();
+          lg.setAttribute(
+            "position",
+            new THREE.Float32BufferAttribute(LAMPS, 3),
+          );
+          lampGlow = new THREE.Points(
+            lg,
+            new THREE.PointsMaterial({
+              map: GLOWTEX,
+              size: 16,
+              color: lin("#ffd59a"),
+              transparent: true,
+              opacity: 0,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending,
+              fog: false,
+            }),
+          );
+          scene.add(lampGlow);
+        }
