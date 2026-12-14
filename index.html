@@ -2594,3 +2594,292 @@
           ];
         };
 
+        // ================= 3D setup =================
+        const $ = (id) => document.getElementById(id);
+        const cv = $("game");
+        const renderer = new THREE.WebGLRenderer({
+          canvas: cv,
+          antialias: true,
+          logarithmicDepthBuffer: true,
+          powerPreference: "high-performance",
+        });
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.0;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.autoUpdate = false;
+        const MAXANI = renderer.capabilities.getMaxAnisotropy();
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 3200);
+        camera.rotation.order = "YXZ";
+        scene.add(camera);
+        const lin = (h) => new THREE.Color(h).convertSRGBToLinear();
+        const SKY_DAY = lin("#8fbde3"),
+          SKY_DUSK = lin("#e9a06e"),
+          SKY_NIGHT = lin("#0b1322"),
+          RAIN_SKY = lin("#7c8790"),
+          skyC = new THREE.Color();
+        scene.fog = new THREE.Fog(SKY_DAY.clone(), 260, 1400);
+        const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x5a5246, 0.55);
+        scene.add(hemi);
+        const sun = new THREE.DirectionalLight(0xfff0da, 2.4);
+        sun.castShadow = true;
+        sun.shadow.mapSize.set(2048, 2048);
+        {
+          const c = sun.shadow.camera;
+          c.left = -160;
+          c.right = 160;
+          c.top = 160;
+          c.bottom = -160;
+          c.near = 10;
+          c.far = 1600;
+        }
+        sun.shadow.bias = -0.0003;
+        sun.shadow.normalBias = 0.35;
+        scene.add(sun, sun.target);
+        // sky dome: gradient, sun disk and glow, drifting fbm clouds, stars at night
+        const skyU = {
+          top: { value: new THREE.Color() },
+          hor: { value: new THREE.Color() },
+          sunDir: { value: new THREE.Vector3(0, 1, 0) },
+          sunCol: { value: new THREE.Color() },
+          time: { value: 0 },
+          cloud: { value: 0.45 },
+          night: { value: 0 },
+        };
+        const skyMat = new THREE.ShaderMaterial({
+          uniforms: skyU,
+          side: THREE.BackSide,
+          depthWrite: false,
+          depthTest: false,
+          fog: false,
+          vertexShader:
+            "varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+          fragmentShader: `uniform vec3 top,hor,sunCol,sunDir;uniform float time,cloud,night;varying vec3 vDir;
+float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*n2(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}
+void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,0.,1.),0.5));
+  if(y<0.)col=mix(hor,hor*0.45,clamp(-y*5.,0.,1.));
+  vec3 sd3=normalize(sunDir);float sd=max(dot(d,sd3),0.);
+  col+=sunCol*(pow(sd,900.)*40.+pow(sd,24.)*0.5+pow(sd,4.)*0.12)*(1.-night*0.92);
+  if(night>0.01&&y>0.){vec2 sp=floor(d.xz/(y+0.25)*140.);float s=step(0.9975,h1(sp));col+=vec3(s*1.6)*night*smoothstep(0.,0.3,y);}
+  if(y>0.){vec2 cp=d.xz/(y+0.06)*1.4+vec2(time*0.006,time*0.0025);float c=fbm(cp);c=smoothstep(0.62-cloud*0.35,1.02,c);
+    vec3 lit=mix(vec3(1.),sunCol*1.4,0.25)*(1.-night*0.88)+hor*0.25;vec3 shade=mix(hor,top,0.4)*0.85;vec3 cc=mix(lit,shade,smoothstep(0.55,1.0,fbm(cp*1.7+3.)));
+    col=mix(col,cc,c*smoothstep(0.,0.12,y)*0.92);}
+  gl_FragColor=vec4(col,1.);
+  #include <tonemapping_fragment>
+  #include <encodings_fragment>
+}`,
+        });
+        const sky = new THREE.Mesh(
+          new THREE.SphereGeometry(2600, 40, 20),
+          skyMat,
+        );
+        sky.renderOrder = -10;
+        sky.frustumCulled = false;
+        scene.add(sky);
+        // image-based lighting: the sky is baked into a PMREM env map so glass, paint and wet roads reflect it
+        const envScene = new THREE.Scene();
+        envScene.add(
+          new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMat),
+        );
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        let envRT = null,
+          envKey = "";
+        function refreshEnv(key) {
+          if (key === envKey) return;
+          envKey = key;
+          const old = envRT;
+          envRT = pmrem.fromScene(envScene, 0.02);
+          scene.environment = envRT.texture;
+          if (old) old.dispose();
+        }
+        // time-of-day lighting
+        const SUNC_DAY = lin("#fff1dc"),
+          SUNC_LOW = lin("#ffb36b"),
+          MOONC = lin("#8fa8d8"),
+          HAZE = lin("#d8d2c2"),
+          SUNDIR = new THREE.Vector3(0, 1, 0),
+          tmpC = new THREE.Color();
+        // sun glare: a warm bloom drawn over the view where the sun is, strongest when you ride into it
+        const glareV = new THREE.Vector3(),
+          camF = new THREE.Vector3();
+        function updateGlare() {
+          const el = $("glare");
+          if (!el) return;
+          const nf = nightF();
+          camera.getWorldDirection(camF);
+          const facing = camF.dot(SUNDIR);
+          glareV
+            .copy(camera.position)
+            .addScaledVector(SUNDIR, 1000)
+            .project(camera);
+          let o =
+            facing > 0.2 && glareV.z < 1
+              ? Math.pow(Math.max(0, facing), 6) *
+                (1 - nf) *
+                (rain.on ? 0.15 : 1)
+              : 0;
+          if (o < 0.01) {
+            el.style.opacity = 0;
+            return;
+          }
+          const x = (glareV.x * 0.5 + 0.5) * innerWidth,
+            y = (-glareV.y * 0.5 + 0.5) * innerHeight;
+          el.style.opacity = o.toFixed(3);
+          el.style.transform = `translate(${x}px,${y}px)`;
+        }
+        function updateDaylight() {
+          const m = S.time % 1440,
+            nf = nightF();
+          const f = clamp((m - 330) / (1110 - 330), 0, 1),
+            el = Math.sin(Math.PI * f),
+            az = Math.PI * f;
+          const dir =
+            nf > 0.6
+              ? new THREE.Vector3(-0.3, 0.8, 0.5).normalize()
+              : new THREE.Vector3(
+                  Math.cos(az),
+                  Math.max(0.06, el) * 1.1,
+                  0.38,
+                ).normalize();
+          const dusk = clamp(1 - el * 2.4, 0, 1) * (1 - nf);
+          skyU.sunDir.value.copy(dir);
+          skyU.night.value = nf;
+          skyU.time.value = SIMT;
+          skyU.cloud.value = rain.on ? 1 : 0.45;
+          skyU.sunCol.value.copy(SUNC_DAY).lerp(SUNC_LOW, dusk);
+          skyU.top.value
+            .copy(lin("#3f7fc7"))
+            .lerp(lin("#3b4f7a"), dusk * 0.6)
+            .lerp(lin("#050a16"), nf);
+          skyC
+            .copy(SKY_DAY)
+            .lerp(SKY_DUSK, dusk * 0.85)
+            .lerp(SKY_NIGHT, nf);
+          if (rain.on) {
+            skyC.lerp(RAIN_SKY, 0.65 * (1 - nf));
+            skyU.top.value.lerp(RAIN_SKY, 0.7 * (1 - nf));
+          }
+          // Manila midday: warm, hazy horizon and shorter visibility around noon
+          const noon = rain.on ? 0 : clamp(1 - Math.abs(m - 750) / 170, 0, 1);
+          skyC.lerp(HAZE, noon * 0.4);
+          skyU.hor.value.copy(skyC);
+          scene.fog.color.copy(skyC);
+          scene.fog.near =
+            (rain.on ? 120 : 260 - noon * 110) * (GFX.hi ? 1 : 0.7);
+          scene.fog.far = Math.min(
+            rain.on ? 800 : 1400 - noon * 280,
+            viewDist() - 60,
+          );
+          SUNDIR.copy(dir);
+          sun.color.copy(nf > 0.6 ? MOONC : skyU.sunCol.value);
+          sun.intensity =
+            nf > 0.6
+              ? 0.25
+              : 2.6 *
+                (1 - nf) *
+                (0.25 + 0.75 * clamp(el * 3, 0, 1)) *
+                (rain.on ? 0.3 : 1);
+          hemi.intensity = (0.28 - 0.16 * nf) * (rain.on ? 1.4 : 1);
+          hemi.color.copy(skyC).lerp(tmpC.set(0xffffff), 0.4);
+          renderer.toneMappingExposure = 0.82 + nf * 0.4;
+          sun.position.set(P.x + dir.x * 700, dir.y * 700, P.y + dir.z * 700);
+          const sn = 320 / 2048;
+          sun.target.position.set(
+            Math.round(P.x / sn) * sn,
+            0,
+            Math.round(P.y / sn) * sn,
+          );
+          sun.position.x += sun.target.position.x - P.x;
+          sun.position.z += sun.target.position.z - P.y;
+          refreshEnv(Math.floor(m / 20) + "|" + rain.on);
+        }
+
+        // geometry builder: flat-shaded triangles with outward normals relative to a reference point
+        // Colors are authored in sRGB and stored linear. `planar` (>0) gives world-space UVs (texture tiles every 1/planar px).
+        // col may be one [r,g,b] or one per vertex.
+        const LIN = (v) => Math.pow(clamp(v, 0, 1), 2.2);
+        class GB {
+          constructor(planar) {
+            this.p = [];
+            this.n = [];
+            this.c = [];
+            this.u = [];
+            this.pl = planar || 0;
+          }
+          tri(a, b, c, col, ref, uv) {
+            let e1x = b[0] - a[0],
+              e1y = b[1] - a[1],
+              e1z = b[2] - a[2],
+              e2x = c[0] - a[0],
+              e2y = c[1] - a[1],
+              e2z = c[2] - a[2];
+            let nx = e1y * e2z - e1z * e2y,
+              ny = e1z * e2x - e1x * e2z,
+              nz = e1x * e2y - e1y * e2x;
+            let cols = Array.isArray(col[0]) ? col : [col, col, col];
+            const mx = (a[0] + b[0] + c[0]) / 3 - ref[0],
+              my = (a[1] + b[1] + c[1]) / 3 - ref[1],
+              mz = (a[2] + b[2] + c[2]) / 3 - ref[2];
+            if (nx * mx + ny * my + nz * mz < 0) {
+              const t = b;
+              b = c;
+              c = t;
+              if (uv) uv = [uv[0], uv[2], uv[1]];
+              cols = [cols[0], cols[2], cols[1]];
+              nx = -nx;
+              ny = -ny;
+              nz = -nz;
+            }
+            const l = Math.hypot(nx, ny, nz) || 1;
+            nx /= l;
+            ny /= l;
+            nz /= l;
+            const k = this.pl,
+              ax = Math.abs(nx),
+              ay = Math.abs(ny),
+              az = Math.abs(nz);
+            const vs = [a, b, c];
+            for (let i = 0; i < 3; i++) {
+              const v = vs[i],
+                cc = cols[i];
+              this.p.push(v[0], v[1], v[2]);
+              this.n.push(nx, ny, nz);
+              this.c.push(LIN(cc[0]), LIN(cc[1]), LIN(cc[2]));
+              let q;
+              if (k)
+                q =
+                  ay > 0.6
+                    ? [v[0] * k, v[2] * k]
+                    : ax > az
+                      ? [v[2] * k, v[1] * k]
+                      : [v[0] * k, v[1] * k];
+              else q = uv ? uv[i] : [0.01, 0.99];
+              this.u.push(q[0], q[1]);
+            }
+          }
+          quad(a, b, c, d, col, ref, uv) {
+            const c4 = Array.isArray(col[0]) ? col : null;
+            this.tri(
+              a,
+              b,
+              c,
+              c4 ? [c4[0], c4[1], c4[2]] : col,
+              ref,
+              uv && [uv[0], uv[1], uv[2]],
+            );
+            this.tri(
+              a,
+              c,
+              d,
+              c4 ? [c4[0], c4[2], c4[3]] : col,
+              ref,
+              uv && [uv[0], uv[2], uv[3]],
+            );
+          }
+          // cylinder along local axis ('x' or 'z'), smooth-ish (faceted) — used for wheels
+          // smooth-shaded cylinder along 'x', 'y' or 'z'; r2 (optional) tapers the far end
+          cyl(x, y, z, r, len, axis, col, n, r2) {
