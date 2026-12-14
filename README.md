@@ -20,3 +20,6 @@ HTML, CSS, JavaScript and Three.js.
 
 ## Author
 Arril Ricajane O. Carlos
+
+## License
+MIT
