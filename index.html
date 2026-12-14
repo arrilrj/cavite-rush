@@ -10330,3 +10330,30 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           centerMe(BV.z > 0.03 ? BV.z : 0.12);
         }
 
+        // ================= canvases =================
+        const mini = $("mini"),
+          mctx = mini.getContext("2d"),
+          big = $("big"),
+          bctx = big.getContext("2d");
+        let VW = 0,
+          VH = 0,
+          DPR = 1;
+        function resize() {
+          DPR = Math.min(window.devicePixelRatio || 1, GFX.hi ? 1.5 : 1.25);
+          VW = innerWidth;
+          VH = innerHeight;
+          renderer.setPixelRatio(DPR);
+          renderer.setSize(VW, VH, false);
+          camera.aspect = VW / VH;
+          camera.updateProjectionMatrix();
+          const ms = mini.clientWidth || 190;
+          mini.width = Math.round(ms * DPR);
+          mini.height = Math.round(ms * DPR);
+          if (modal === "map") sizeBig();
+        }
+        function sizeBig() {
+          big.width = Math.round(innerWidth * DPR);
+          big.height = Math.round(innerHeight * DPR);
+        }
+        addEventListener("resize", resize);
+
