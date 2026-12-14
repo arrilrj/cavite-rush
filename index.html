@@ -6091,3 +6091,30 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           }
         }
 
+        // ---------- vehicles ----------
+        const VT = {
+          car: { l: 12, w: 5 },
+          taxi: { l: 12, w: 5 },
+          suv: { l: 13, w: 5.4 },
+          van: { l: 13, w: 5.2 },
+          jeep: { l: 17, w: 5.6 },
+          bus: { l: 30, w: 7 },
+          truck: { l: 22, w: 6.4 },
+          moto: { l: 5.5, w: 2 },
+          trike: { l: 7, w: 4.2 },
+          ebike: { l: 5.4, w: 2.9 },
+        };
+        const DARK = [0.1, 0.13, 0.17],
+          TIRE = [0.08, 0.08, 0.09],
+          HEAD = [1, 0.96, 0.78],
+          TAIL = [0.75, 0.1, 0.12],
+          CHROME = [0.82, 0.85, 0.88];
+        const VGEO = {};
+        function wheels(d, l, w, r) {
+          const z = w / 2 - 0.3;
+          for (const x of [l * 0.32, -l * 0.32])
+            for (const s of [-1, 1]) {
+              d.cyl(x, r, s * z, r, 0.9, "z", TIRE, 12);
+              d.cyl(x, r, s * (z + 0.46), r * 0.55, 0.06, "z", CHROME, 10);
+            }
+        }
