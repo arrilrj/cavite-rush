@@ -2034,3 +2034,55 @@
           return [bd, ang];
         }
 
+        // ================= barangay street grid (procedural, fills the blocks between avenues) =================
+        (function genStreets() {
+          const R = mulberry(20261027),
+            S = 440,
+            nx = Math.floor(WW / S) + 1,
+            ny = Math.floor(WH / S) + 1,
+            V = new Array(nx * ny).fill(null);
+          const ok = (x, y) =>
+            x > 0 &&
+            y > 0 &&
+            x < WW &&
+            y < WH &&
+            inMM(x, y) &&
+            !isWater(x, y) &&
+            !inPark(x, y, 20) &&
+            !inAirport(x, y);
+          const nearMajor = (x, y, th) => {
+            for (const id of cellSegs(x, y)) {
+              const s = SEGS[id];
+              if (s.c < 3 && segD(x, y, s.ax, s.ay, s.bx, s.by) < th + s.w / 2)
+                return true;
+            }
+            return false;
+          };
+          for (let j = 0; j < ny; j++)
+            for (let i = 0; i < nx; i++) {
+              const x = i * S + S / 2 + (R() - 0.5) * 140,
+                y = j * S + S / 2 + (R() - 0.5) * 140;
+              if (ok(x, y) && !nearMajor(x, y, 10)) V[j * nx + i] = [x, y];
+            }
+          const road = { name: "Barangay road", c: 3, p: [] };
+          const tryE = (a, b) => {
+            if (!a || !b || R() > 0.8) return;
+            for (const k of [0.2, 0.5, 0.8]) {
+              const x = a[0] + (b[0] - a[0]) * k,
+                y = a[1] + (b[1] - a[1]) * k;
+              if (!ok(x, y)) return;
+            }
+            const mx = (a[0] + b[0]) / 2,
+              my = (a[1] + b[1]) / 2;
+            if (nearMajor(mx, my, 30)) return;
+            addSeg(a[0], a[1], b[0], b[1], 3, road);
+          };
+          for (let j = 0; j < ny; j++)
+            for (let i = 0; i < nx; i++) {
+              const v = V[j * nx + i];
+              if (!v) continue;
+              if (i < nx - 1) tryE(v, V[j * nx + i + 1]);
+              if (j < ny - 1) tryE(v, V[(j + 1) * nx + i]);
+            }
+        })();
+
