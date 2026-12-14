@@ -11253,3 +11253,378 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
             );
           }
         }
+        // ---------- big map: zoom (wheel / pinch / buttons) and pan (drag); vector detail appears as you zoom in ----------
+        const BV = { cx: 0, cy: 0, z: 0.1, follow: true };
+        const fitZ = () => Math.min(innerWidth / WW, innerHeight / WH) * 0.92,
+          minZ = () => fitZ() * 0.8,
+          MAXZ = 0.9;
+        function zoomAt(f, sx, sy) {
+          const W = innerWidth,
+            H = innerHeight;
+          sx = sx ?? W / 2;
+          sy = sy ?? H / 2;
+          const wx = BV.cx + (sx - W / 2) / BV.z,
+            wy = BV.cy + (sy - H / 2) / BV.z;
+          BV.z = clamp(BV.z * f, minZ(), MAXZ);
+          BV.cx = wx - (sx - W / 2) / BV.z;
+          BV.cy = wy - (sy - H / 2) / BV.z;
+          if (f !== 1) BV.follow = false;
+          updZoomLbl();
+        }
+        function updZoomLbl() {
+          const km = innerWidth / BV.z / PXKM;
+          $("bigScale").textContent =
+            km >= 1
+              ? `Lapad: ${km.toFixed(km < 10 ? 1 : 0)} km`
+              : `Lapad: ${Math.round(km * 1000)} m`;
+        }
+        function centerMe(z) {
+          BV.cx = P.x;
+          BV.cy = P.y;
+          if (z) BV.z = z;
+          BV.follow = true;
+          updZoomLbl();
+        }
+        function fitAll() {
+          BV.cx = WW / 2;
+          BV.cy = WH / 2;
+          BV.z = fitZ();
+          BV.follow = false;
+          updZoomLbl();
+        }
+        function txtOut(g, t, x, y, fill, stroke, lw) {
+          g.lineWidth = lw;
+          g.strokeStyle = stroke;
+          g.strokeText(t, x, y);
+          g.fillStyle = fill;
+          g.fillText(t, x, y);
+        }
+        function drawBig(t) {
+          const W = innerWidth,
+            H = innerHeight,
+            g = bctx,
+            z = BV.z;
+          if (BV.follow) {
+            BV.cx = P.x;
+            BV.cy = P.y;
+          }
+          const x0 = BV.cx - W / 2 / z,
+            x1 = BV.cx + W / 2 / z,
+            y0 = BV.cy - H / 2 / z,
+            y1 = BV.cy + H / 2 / z,
+            S2X = (x) => (x - BV.cx) * z + W / 2,
+            S2Y = (y) => (y - BV.cy) * z + H / 2;
+          g.setTransform(DPR, 0, 0, DPR, 0, 0);
+          g.fillStyle = "#0a131b";
+          g.fillRect(0, 0, W, H);
+          g.setTransform(
+            DPR * z,
+            0,
+            0,
+            DPR * z,
+            DPR * (W / 2 - BV.cx * z),
+            DPR * (H / 2 - BV.cy * z),
+          );
+          g.lineJoin = "round";
+          g.lineCap = "round";
+          if (z < MS * 1.2) {
+            g.imageSmoothingEnabled = true;
+            g.drawImage(mapImg, 0, 0, WW, WH);
+          } else {
+            const px = 1 / z;
+            g.fillStyle = "#b8c69f";
+            g.fillRect(x0, y0, x1 - x0, y1 - y0);
+            g.fillStyle = "#e6e1d2";
+            polyPath(g, MMB);
+            g.fill();
+            g.fillStyle = "#8fbf72";
+            polyPath(g, LAMESA);
+            g.fill();
+            for (const p of PARKS) {
+              g.fillStyle = p.kind === "cem" ? "#c4cbb0" : "#a7cd8a";
+              g.beginPath();
+              g.arc(p.x, p.y, p.r, 0, 6.2832);
+              g.fill();
+            }
+            g.fillStyle = "#cbd3bf";
+            polyPath(g, AIRPORT);
+            g.fill();
+            g.fillStyle = "#6aaed8";
+            polyPath(g, BAY);
+            g.fill();
+            polyPath(g, LAKE);
+            g.fill();
+            g.strokeStyle = "#6aaed8";
+            for (const R of RIVERS) {
+              g.lineWidth = R.w * 2;
+              g.beginPath();
+              R.p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+              g.stroke();
+            }
+            const vis = (s) =>
+              !(
+                Math.max(s.ax, s.bx) < x0 - 60 ||
+                Math.min(s.ax, s.bx) > x1 + 60 ||
+                Math.max(s.ay, s.by) < y0 - 60 ||
+                Math.min(s.ay, s.by) > y1 + 60
+              );
+            const LW = [
+              [0, "#f6c444", "#b98a1c", 3.6],
+              [1, "#fff6d8", "#b9ae8c", 2.8],
+              [2, "#ffffff", "#b9b3a3", 2.2],
+              [3, "#ffffff", "#c9c3b3", 1.3],
+            ];
+            for (const pass of [0, 1])
+              for (let k = 3; k >= 0; k--) {
+                const [c, fill, edge, minPx] = LW[k];
+                if (c === 3 && z < 0.05) continue;
+                const w = Math.max(WID[c], minPx * px);
+                g.strokeStyle = pass ? fill : edge;
+                g.lineWidth = pass ? w : w + 1.6 * px;
+                g.beginPath();
+                for (const s of SEGS) {
+                  if (s.c !== c || !vis(s)) continue;
+                  g.moveTo(s.ax, s.ay);
+                  g.lineTo(s.bx, s.by);
+                }
+                g.stroke();
+              }
+            for (const L of RAILS) {
+              g.strokeStyle = L.col;
+              g.lineWidth = Math.max(6, 2 * px);
+              g.setLineDash([10 * px, 6 * px]);
+              g.beginPath();
+              L.p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+              g.stroke();
+              g.setLineDash([]);
+            }
+          }
+          if (nav) {
+            g.strokeStyle = "#1e78e6";
+            g.lineWidth = Math.max(14, 4.5 / z);
+            g.beginPath();
+            g.moveTo(P.x, P.y);
+            for (const p of nav.pts) g.lineTo(p[0], p[1]);
+            g.lineTo(nav.t.x, nav.t.y);
+            g.stroke();
+          }
+          // screen-space labels and markers
+          g.setTransform(DPR, 0, 0, DPR, 0, 0);
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.lineJoin = "round";
+          if (z > 0.09) {
+            g.font = '700 12px "Barlow Semi Condensed",sans-serif';
+            const step = 520 / z,
+              placed = [];
+            for (const r of roads) {
+              if (r.c > (z > 0.2 ? 2 : 1)) continue;
+              let acc = step * 0.5;
+              for (let i = 0; i < r.p.length - 1; i++) {
+                const [ax, ay] = r.p[i],
+                  [bx, by] = r.p[i + 1],
+                  L = Math.hypot(bx - ax, by - ay);
+                while (acc < L) {
+                  const tt = acc / L,
+                    wx = ax + (bx - ax) * tt,
+                    wy = ay + (by - ay) * tt;
+                  acc += step;
+                  if (wx < x0 || wx > x1 || wy < y0 || wy > y1) continue;
+                  const sx = S2X(wx),
+                    sy = S2Y(wy);
+                  if (
+                    placed.some(
+                      (q) =>
+                        Math.abs(q[0] - sx) < 120 && Math.abs(q[1] - sy) < 24,
+                    )
+                  )
+                    continue;
+                  placed.push([sx, sy]);
+                  let a = Math.atan2(by - ay, bx - ax);
+                  if (a > Math.PI / 2) a -= Math.PI;
+                  if (a < -Math.PI / 2) a += Math.PI;
+                  g.save();
+                  g.translate(sx, sy);
+                  g.rotate(a);
+                  txtOut(
+                    g,
+                    r.name,
+                    0,
+                    0,
+                    "#2a3440",
+                    "rgba(255,255,255,.92)",
+                    3.5,
+                  );
+                  g.restore();
+                }
+                acc -= L;
+              }
+            }
+          }
+          for (const gs of GAS) {
+            const sx = S2X(gs.x),
+              sy = S2Y(gs.y);
+            if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
+            g.fillStyle = "#2e7bd6";
+            g.fillRect(sx - 4, sy - 4, 8, 8);
+            if (z > 0.25) {
+              g.font = '800 11px "Barlow Semi Condensed",sans-serif';
+              txtOut(g, "⛽ GAS", sx, sy - 12, "#fff", "#1f5fae", 3);
+            }
+          }
+          for (const p of POI) {
+            const sx = S2X(p.x),
+              sy = S2Y(p.y);
+            if (sx < -40 || sy < -20 || sx > W + 40 || sy > H + 20) continue;
+            g.fillStyle = "#b8645c";
+            g.beginPath();
+            g.arc(sx, sy, z > 0.06 ? 3.5 : 2.4, 0, 6.28);
+            g.fill();
+            if (z > 0.06) {
+              g.font = '700 12px "Barlow Semi Condensed",sans-serif';
+              txtOut(g, p.n, sx, sy - 11, "#1e2630", "rgba(255,255,255,.9)", 3);
+            }
+          }
+          const cf = Math.round(clamp(13 + Math.log2(z / fitZ()) * 3, 12, 30));
+          g.font = `400 ${cf}px Bungee,sans-serif`;
+          for (const c of CITIES) {
+            if (!c.s) continue;
+            const sx = S2X(c.x),
+              sy = S2Y(c.y);
+            if (sx < -150 || sy < -30 || sx > W + 150 || sy > H + 30) continue;
+            g.globalAlpha = z > 0.15 ? 0.55 : 1;
+            txtOut(
+              g,
+              c.n.toUpperCase(),
+              sx,
+              sy,
+              S.cities[c.n] ? "#1b5e3b" : "#33404d",
+              "rgba(255,255,255,.75)",
+              4,
+            );
+            g.globalAlpha = 1;
+          }
+          for (const o of active) {
+            for (const [tg, col, st] of [
+              [o.A, "#20b26b", "pickup"],
+              [o.B, "#ff5a33", "deliver"],
+            ]) {
+              if (st === "pickup" && o.stage !== "pickup") continue;
+              const sx = S2X(tg.x),
+                sy = S2Y(tg.y);
+              g.fillStyle = col;
+              g.strokeStyle = "#fff";
+              g.lineWidth = 2.5;
+              g.beginPath();
+              g.arc(sx, sy, 8, 0, 6.28);
+              g.fill();
+              g.stroke();
+              g.font = '800 13px "Barlow Semi Condensed",sans-serif';
+              txtOut(
+                g,
+                (st === "pickup" ? "PICKUP · " : "DROP · ") + tg.n,
+                sx,
+                sy - 17,
+                "#fff",
+                "#0d1721",
+                3.5,
+              );
+            }
+          }
+          const px_ = S2X(P.x),
+            py_ = S2Y(P.y),
+            pr = (Math.sin(t / 200) + 1) / 2;
+          g.fillStyle = `rgba(127,179,208,${0.3 + pr * 0.3})`;
+          g.beginPath();
+          g.arc(px_, py_, 11 + pr * 6, 0, 6.28);
+          g.fill();
+          g.save();
+          g.translate(px_, py_);
+          g.rotate(P.a);
+          g.fillStyle = "#7fb3d0";
+          g.strokeStyle = "#0d1721";
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(11, 0);
+          g.lineTo(-7, -7);
+          g.lineTo(-3, 0);
+          g.lineTo(-7, 7);
+          g.closePath();
+          g.fill();
+          g.stroke();
+          g.restore();
+          g.font = "400 15px Bungee,sans-serif";
+          g.fillStyle = "#d9b36a";
+          g.textAlign = "left";
+          g.fillText("CAVITE", 18 + (innerWidth > 700 ? 0 : 0), 26);
+          // scale bar
+          const nice = [50, 100, 200, 500, 1000, 2000, 5000, 10000],
+            m = nice.find((v) => (v / 1000) * PXKM * z >= 70) || 10000,
+            bw = (m / 1000) * PXKM * z;
+          g.fillStyle = "rgba(10,19,27,.8)";
+          g.fillRect(W - bw - 34, H - 44, bw + 20, 30);
+          g.fillStyle = "#fff";
+          g.fillRect(W - bw - 24, H - 22, bw, 3);
+          g.font = '700 12px "Barlow Semi Condensed",sans-serif';
+          g.textAlign = "center";
+          g.fillText(
+            m >= 1000 ? m / 1000 + " km" : m + " m",
+            W - bw / 2 - 24,
+            H - 34,
+          );
+        }
+        // map input: wheel, drag, pinch, keys, buttons
+        {
+          const ptrs = new Map();
+          let pinch0 = 0,
+            z0 = 0;
+          big.addEventListener(
+            "wheel",
+            (e) => {
+              e.preventDefault();
+              zoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.offsetX, e.offsetY);
+            },
+            { passive: false },
+          );
+          big.addEventListener("pointerdown", (e) => {
+            big.setPointerCapture(e.pointerId);
+            ptrs.set(e.pointerId, [e.offsetX, e.offsetY]);
+            if (ptrs.size === 2) {
+              const [a, b] = [...ptrs.values()];
+              pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
+              z0 = BV.z;
+            }
+          });
+          big.addEventListener("pointermove", (e) => {
+            if (!ptrs.has(e.pointerId)) return;
+            const prev = ptrs.get(e.pointerId);
+            ptrs.set(e.pointerId, [e.offsetX, e.offsetY]);
+            if (ptrs.size === 1) {
+              BV.cx -= (e.offsetX - prev[0]) / BV.z;
+              BV.cy -= (e.offsetY - prev[1]) / BV.z;
+              BV.follow = false;
+            } else if (ptrs.size === 2 && pinch0 > 0) {
+              const [a, b] = [...ptrs.values()],
+                d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+              zoomAt(
+                (z0 * d) / pinch0 / BV.z,
+                (a[0] + b[0]) / 2,
+                (a[1] + b[1]) / 2,
+              );
+            }
+          });
+          const up = (e) => {
+            ptrs.delete(e.pointerId);
+            if (ptrs.size < 2) pinch0 = 0;
+          };
+          big.addEventListener("pointerup", up);
+          big.addEventListener("pointercancel", up);
+          big.addEventListener("dblclick", (e) =>
+            zoomAt(1.8, e.offsetX, e.offsetY),
+          );
+          $("zIn").onclick = () => zoomAt(1.4);
+          $("zOut").onclick = () => zoomAt(1 / 1.4);
+          $("zMe").onclick = () => centerMe(Math.max(BV.z, 0.18));
+          $("zAll").onclick = fitAll;
+        }
+
