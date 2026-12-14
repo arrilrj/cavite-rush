@@ -2086,3 +2086,300 @@
             }
         })();
 
+        // ================= road graph (for GPS) =================
+        let NX,
+          NY,
+          ADJ,
+          MAIN,
+          MAJ,
+          NN = 0,
+          nodeGrid;
+        const XRAW = [];
+        (function buildGraph() {
+          const segX = (s, u) => {
+            const rx = s.bx - s.ax,
+              ry = s.by - s.ay,
+              qx = u.bx - u.ax,
+              qy = u.by - u.ay,
+              den = rx * qy - ry * qx;
+            if (Math.abs(den) < 1e-9) return null;
+            const wx = u.ax - s.ax,
+              wy = u.ay - s.ay;
+            const t = (wx * qy - wy * qx) / den,
+              v = (wx * ry - wy * rx) / den;
+            if (t < 0 || t > 1 || v < 0 || v > 1) return null;
+            return [t, v];
+          };
+          const same = (s, u) =>
+            (s.ax === u.ax && s.ay === u.ay) ||
+            (s.ax === u.bx && s.ay === u.by) ||
+            (s.bx === u.ax && s.by === u.ay) ||
+            (s.bx === u.bx && s.by === u.by);
+          const seen = new Set();
+          for (const list of segGrid) {
+            for (let a = 0; a < list.length; a++)
+              for (let b = a + 1; b < list.length; b++) {
+                const i = Math.min(list[a], list[b]),
+                  j = Math.max(list[a], list[b]),
+                  k = i * 100000 + j;
+                if (seen.has(k)) continue;
+                seen.add(k);
+                const s = SEGS[i],
+                  u = SEGS[j];
+                if (same(s, u)) continue;
+                const r = segX(s, u);
+                if (!r) continue;
+                const x = s.ax + (s.bx - s.ax) * r[0],
+                  y = s.ay + (s.by - s.ay) * r[0];
+                s.ts.push({ t: r[0], x, y, ow: u.w });
+                u.ts.push({ t: r[1], x, y, ow: s.w });
+                if (
+                  s.c > 0 &&
+                  u.c > 0 &&
+                  s.c <= 2 &&
+                  u.c <= 2 &&
+                  s.road !== u.road
+                )
+                  XRAW.push({ x, y, sa: s, sb: u });
+              }
+          }
+          const ek = (x, y) => x.toFixed(1) + "," + y.toFixed(1);
+          const cnt = new Map();
+          SEGS.forEach((s) => {
+            for (const k of [ek(s.ax, s.ay), ek(s.bx, s.by)])
+              cnt.set(k, (cnt.get(k) || 0) + 1);
+          });
+          const extra = [];
+          SEGS.forEach((s) => {
+            for (const [x, y] of [
+              [s.ax, s.ay],
+              [s.bx, s.by],
+            ]) {
+              if (cnt.get(ek(x, y)) !== 1) continue;
+              let best = null,
+                bd = 70,
+                bt = 0;
+              for (const id of cellSegs(x, y)) {
+                if (id === s.id) continue;
+                const u = SEGS[id];
+                const d = segD(x, y, u.ax, u.ay, u.bx, u.by);
+                if (d < bd) {
+                  bd = d;
+                  best = u;
+                  bt = _t;
+                }
+              }
+              if (best) {
+                const qx = best.ax + (best.bx - best.ax) * bt,
+                  qy = best.ay + (best.by - best.ay) * bt;
+                best.ts.push({ t: bt, x: qx, y: qy, ow: s.w });
+                extra.push([x, y, qx, qy, s.c]);
+                if (
+                  s.c > 0 &&
+                  best.c > 0 &&
+                  s.c <= 2 &&
+                  best.c <= 2 &&
+                  s.road !== best.road
+                )
+                  XRAW.push({ x: qx, y: qy, sa: best, sb: s });
+              }
+            }
+          });
+          const map = new Map(),
+            xs = [],
+            ys = [],
+            adj = [],
+            maj = [];
+          const node = (x, y) => {
+            const k = ek(x, y);
+            let n = map.get(k);
+            if (n === undefined) {
+              n = xs.length;
+              map.set(k, n);
+              xs.push(x);
+              ys.push(y);
+              adj.push([]);
+              maj.push(0);
+            }
+            return n;
+          };
+          const edge = (a, b, c) => {
+            if (a === b) return;
+            const w = Math.hypot(xs[a] - xs[b], ys[a] - ys[b]) * WFAC[c];
+            adj[a].push(b, w, c);
+            adj[b].push(a, w, c);
+            if (c < 3) {
+              maj[a] = 1;
+              maj[b] = 1;
+            }
+          };
+          SEGS.forEach((s) => {
+            const L = [
+              { t: 0, x: s.ax, y: s.ay },
+              ...s.ts.sort((p, q) => p.t - q.t),
+              { t: 1, x: s.bx, y: s.by },
+            ];
+            let prev = node(L[0].x, L[0].y);
+            for (let i = 1; i < L.length; i++) {
+              const n = node(L[i].x, L[i].y);
+              edge(prev, n, s.c);
+              prev = n;
+            }
+          });
+          extra.forEach(([x, y, qx, qy, c]) =>
+            edge(node(x, y), node(qx, qy), c),
+          );
+          NN = xs.length;
+          NX = Float64Array.from(xs);
+          NY = Float64Array.from(ys);
+          ADJ = adj;
+          MAJ = Uint8Array.from(maj);
+          MAIN = new Uint8Array(NN);
+          const comp = new Int32Array(NN).fill(-1);
+          let bestC = -1,
+            bestSz = 0,
+            cid = 0;
+          for (let i = 0; i < NN; i++) {
+            if (comp[i] >= 0) continue;
+            const st = [i];
+            comp[i] = cid;
+            let sz = 0;
+            while (st.length) {
+              const u = st.pop();
+              sz++;
+              const a = adj[u];
+              for (let k = 0; k < a.length; k += 3) {
+                const v = a[k];
+                if (comp[v] < 0) {
+                  comp[v] = cid;
+                  st.push(v);
+                }
+              }
+            }
+            if (sz > bestSz) {
+              bestSz = sz;
+              bestC = cid;
+            }
+            cid++;
+          }
+          for (let i = 0; i < NN; i++) MAIN[i] = comp[i] === bestC ? 1 : 0;
+          nodeGrid = Array.from({ length: GC * GR }, () => []);
+          for (let i = 0; i < NN; i++) {
+            const cx = clamp(Math.floor(NX[i] / G), 0, GC - 1),
+              cy = clamp(Math.floor(NY[i] / G), 0, GR - 1);
+            nodeGrid[cy * GC + cx].push(i);
+          }
+        })();
+        function nearestNode(x, y, majorOnly) {
+          let best = -1,
+            bd = 1e18;
+          const cx = Math.floor(x / G),
+            cy = Math.floor(y / G);
+          for (let r = 0; r < 20; r++) {
+            for (let j = cy - r; j <= cy + r; j++)
+              for (let i = cx - r; i <= cx + r; i++) {
+                if (
+                  Math.max(Math.abs(i - cx), Math.abs(j - cy)) !== r ||
+                  i < 0 ||
+                  j < 0 ||
+                  i >= GC ||
+                  j >= GR
+                )
+                  continue;
+                for (const n of nodeGrid[j * GC + i]) {
+                  if (!MAIN[n] || (majorOnly && !MAJ[n])) continue;
+                  const d = (NX[n] - x) ** 2 + (NY[n] - y) ** 2;
+                  if (d < bd) {
+                    bd = d;
+                    best = n;
+                  }
+                }
+              }
+            if (best >= 0 && r >= 1 && bd < r * G * (r * G)) break;
+          }
+          return best;
+        }
+        const gS = new Float64Array(NN),
+          came = new Int32Array(NN),
+          stamp = new Int32Array(NN),
+          closed = new Int32Array(NN);
+        let curS = 0;
+        const hp = [],
+          hk = [];
+        function hpush(v, k) {
+          hp.push(v);
+          hk.push(k);
+          let i = hp.length - 1;
+          while (i > 0) {
+            const p = (i - 1) >> 1;
+            if (hk[p] <= hk[i]) break;
+            [hp[p], hp[i]] = [hp[i], hp[p]];
+            [hk[p], hk[i]] = [hk[i], hk[p]];
+            i = p;
+          }
+        }
+        function hpop() {
+          const top = hp[0],
+            lv = hp.pop(),
+            lk = hk.pop();
+          if (hp.length) {
+            hp[0] = lv;
+            hk[0] = lk;
+            let i = 0;
+            for (;;) {
+              const l = 2 * i + 1,
+                r = l + 1;
+              let m = i;
+              if (l < hp.length && hk[l] < hk[m]) m = l;
+              if (r < hp.length && hk[r] < hk[m]) m = r;
+              if (m === i) break;
+              [hp[m], hp[i]] = [hp[i], hp[m]];
+              [hk[m], hk[i]] = [hk[i], hk[m]];
+              i = m;
+            }
+          }
+          return top;
+        }
+        function astar(s, t) {
+          if (s < 0 || t < 0) return null;
+          if (s === t) return { path: [s], len: 0 };
+          curS++;
+          hp.length = 0;
+          hk.length = 0;
+          const tx = NX[t],
+            ty = NY[t];
+          gS[s] = 0;
+          stamp[s] = curS;
+          came[s] = -1;
+          hpush(s, 0);
+          while (hp.length) {
+            const u = hpop();
+            if (u === t) break;
+            if (closed[u] === curS) continue;
+            closed[u] = curS;
+            const a = ADJ[u];
+            for (let k = 0; k < a.length; k += 3) {
+              const v = a[k],
+                ng = gS[u] + a[k + 1];
+              if (stamp[v] !== curS || ng < gS[v]) {
+                stamp[v] = curS;
+                gS[v] = ng;
+                came[v] = u;
+                hpush(v, ng + Math.hypot(NX[v] - tx, NY[v] - ty) * 0.78);
+              }
+            }
+          }
+          if (stamp[t] !== curS) return null;
+          const path = [];
+          let u = t,
+            len = 0;
+          while (u !== -1) {
+            path.push(u);
+            const p = came[u];
+            if (p !== -1) len += Math.hypot(NX[u] - NX[p], NY[u] - NY[p]);
+            u = p;
+          }
+          path.reverse();
+          return { path, len };
+        }
+
