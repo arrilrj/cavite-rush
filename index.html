@@ -132,3 +132,255 @@
         );
         filter: blur(1px);
       }
+      /* lens: soft vignette and fine film grain over the 3D view */
+      #post {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(
+          ellipse 75% 70% at 50% 48%,
+          rgba(0, 0, 0, 0) 60%,
+          rgba(0, 0, 0, 0.34) 100%
+        );
+        overflow: hidden;
+      }
+      #post::after {
+        content: "";
+        position: absolute;
+        inset: -60px;
+        background-image: var(--grain);
+        opacity: 0.06;
+        mix-blend-mode: overlay;
+        animation: grain 0.45s steps(5) infinite;
+      }
+      @keyframes grain {
+        0% {
+          transform: translate(0, 0);
+        }
+        20% {
+          transform: translate(-22px, 14px);
+        }
+        40% {
+          transform: translate(18px, -26px);
+        }
+        60% {
+          transform: translate(-30px, -8px);
+        }
+        80% {
+          transform: translate(12px, 28px);
+        }
+        100% {
+          transform: translate(0, 0);
+        }
+      }
+      button {
+        font-family: var(--body);
+        color: var(--text);
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--jeep);
+        outline-offset: 2px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid rgba(217, 160, 180, 0.24);
+        box-shadow: 0 0 14px rgba(217, 160, 180, 0.08);
+        border-radius: 4px 18px 4px 18px;
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      .pe {
+        pointer-events: auto;
+      }
+
+      #leftcol {
+        position: absolute;
+        left: calc(12px + env(safe-area-inset-left, 0px));
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 250px;
+      }
+      #wallet {
+        padding: 10px 14px;
+        display: grid;
+        gap: 4px;
+      }
+      .money {
+        font-family: var(--display);
+        font-size: 26px;
+        line-height: 1;
+        color: var(--jeep);
+        font-variant-numeric: tabular-nums;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+        color: var(--mut);
+        font-size: 13px;
+      }
+      .row b {
+        color: var(--text);
+      }
+      .bar {
+        height: 6px;
+        background: rgba(255, 255, 255, 0.12);
+        border-radius: 3px;
+        overflow: hidden;
+        flex: 1;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--go);
+        transition: width 0.2s;
+      }
+      #clockbox {
+        padding: 6px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      #clock {
+        font-family: var(--display);
+        font-size: 17px;
+        font-variant-numeric: tabular-nums;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        letter-spacing: 0.02em;
+      }
+      .chip.rush {
+        background: rgba(212, 106, 114, 0.22);
+        color: #ffb3ba;
+      }
+      .chip.rain {
+        background: rgba(127, 179, 208, 0.2);
+        color: #bfe9ff;
+      }
+      .chip.surge {
+        background: rgba(217, 179, 106, 0.2);
+        color: var(--jeep);
+      }
+      #orderList {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .oc {
+        padding: 8px 10px;
+        display: grid;
+        gap: 3px;
+        cursor: pointer;
+        text-align: left;
+        width: 100%;
+        font-size: 13px;
+      }
+      .oc.focus {
+        border-color: var(--jeep);
+        box-shadow: 0 0 0 1px var(--jeep);
+      }
+      .oc .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+        font-weight: 700;
+      }
+      .stage {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        padding: 1px 7px;
+        border-radius: 5px;
+        background: var(--go);
+        color: #062414;
+      }
+      .stage.d {
+        background: var(--drop);
+        color: #2a0b02;
+      }
+      .oc .where {
+        color: var(--mut);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .oc .tm {
+        font-variant-numeric: tabular-nums;
+        font-weight: 800;
+      }
+      .tm.late {
+        color: var(--red);
+      }
+
+      #nav {
+        position: absolute;
+        left: 50%;
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        transform: translateX(-50%);
+        padding: 8px 14px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        max-width: min(46vw, 420px);
+      }
+      #navArrow {
+        width: 42px;
+        height: 42px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      #navArrow svg {
+        transition: transform 0.15s linear;
+      }
+      #navText {
+        min-width: 0;
+        display: grid;
+        gap: 1px;
+      }
+      #navDist {
+        font-family: var(--display);
+        font-size: 18px;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+      }
+      #navTo {
+        font-weight: 700;
+        font-size: 13px;
+        color: var(--mut);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #where {
+        font-weight: 800;
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        color: var(--jeep);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
