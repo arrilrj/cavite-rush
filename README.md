@@ -1,3 +1,10 @@
 # Cavite Rush
 
 A 3D motorbike delivery game set in Cavite, Philippines. Ride around, pick up orders and deliver them.
+
+## Features
+- First-person 3D riding view built with Three.js
+- Cavite map with roads, GPS and a zoomable big map
+- Delivery orders and wallet
+- Traffic, pedestrians and sidewalk vendors
+- Photo mode and touch controls
