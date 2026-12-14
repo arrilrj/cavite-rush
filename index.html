@@ -2535,3 +2535,62 @@
         });
         const LANES = [[10.5, 31.5], [13.5], [9.5]];
 
+        // ================= colors =================
+        const COL = {
+          prov: "#a9bb8e",
+          land: "#cfc8b0",
+          park: "#7fb35f",
+          golf: "#8fc46e",
+          cem: "#b9c3a3",
+          forest: "#4f8a43",
+          water: "#3f86b8",
+          bank: "#b7a985",
+          airport: "#b9c2ad",
+          runway: "#55595f",
+          curb: ["#5a5e64", "#bdb7a6", "#c4beae", "#cbc6b8"],
+          asph: ["#3e434b", "#4c5058", "#555960", "#62656b"],
+        };
+        const RES_ROOF = [
+          "#9a5a3c",
+          "#7d3b2a",
+          "#b24b3f",
+          "#3f6c9a",
+          "#8a9398",
+          "#4f8a5d",
+          "#c27a40",
+          "#a49d8d",
+          "#7b5f8d",
+          "#963a31",
+          "#5a7fa3",
+        ];
+        const RES_WALL = [
+          "#e8dcc4",
+          "#d9c7a7",
+          "#c4685a",
+          "#6a9e98",
+          "#dcb3bf",
+          "#8aa6c4",
+          "#dcc58a",
+          "#e6e1d6",
+          "#d09a72",
+          "#a9b887",
+        ];
+        const CBD_WALL = [
+          "#9fb3c6",
+          "#c2cbd3",
+          "#7c92a7",
+          "#b7c1af",
+          "#d6d1c4",
+          "#8aa0b4",
+          "#aab7c1",
+          "#6f879b",
+        ];
+        const hx = (h) => {
+          const n = parseInt(h.slice(1), 16);
+          return [
+            ((n >> 16) & 255) / 255,
+            ((n >> 8) & 255) / 255,
+            (n & 255) / 255,
+          ];
+        };
+
