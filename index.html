@@ -1349,3 +1349,115 @@
           font-size: 19px;
         }
       }
+      /* phones in landscape: short screen, keep everything small and to the edges */
+      @media (max-height: 500px) {
+        #leftcol {
+          width: 170px;
+          gap: 5px;
+        }
+        #wallet {
+          padding: 6px 10px;
+          gap: 2px;
+        }
+        .money {
+          font-size: 17px;
+        }
+        .row {
+          font-size: 11.5px;
+        }
+        #clockbox {
+          padding: 3px 10px;
+        }
+        #clock {
+          font-size: 13px;
+        }
+        #badges {
+          display: none;
+        }
+        #orderList .oc:nth-child(n + 2) {
+          display: none;
+        }
+        #mini {
+          width: 92px;
+          height: 92px;
+        }
+        #gauges {
+          width: 120px;
+          padding: 4px 8px;
+          gap: 2px;
+        }
+        .speed {
+          font-size: 17px;
+        }
+        #rightcol {
+          flex-direction: row;
+          align-items: flex-start;
+        }
+        #nav {
+          top: calc(8px + env(safe-area-inset-top, 0px));
+          bottom: auto;
+          max-width: 40vw;
+          padding: 5px 10px;
+        }
+        #navArrow {
+          width: 28px;
+          height: 28px;
+        }
+        #navDist {
+          font-size: 13px;
+        }
+        #navTo,
+        #where {
+          font-size: 10.5px;
+        }
+        body.touch #menu {
+          top: calc(64px + env(safe-area-inset-top, 0px));
+          bottom: auto;
+          transform: translateX(50%);
+          flex-direction: row;
+          right: 50%;
+        }
+        body.touch .mb {
+          width: 40px;
+          height: 40px;
+          font-size: 17px;
+        }
+        #toasts {
+          top: calc(112px + env(safe-area-inset-top, 0px));
+          bottom: auto;
+        }
+        .tb {
+          width: 62px;
+          height: 62px;
+          bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        }
+        #tR {
+          left: calc(84px + env(safe-area-inset-left, 0px));
+        }
+        #tG {
+          width: 72px;
+          height: 72px;
+        }
+        #tB {
+          right: calc(94px + env(safe-area-inset-right, 0px));
+        }
+        #tT {
+          bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+          width: 48px;
+          height: 48px;
+        }
+        #tH {
+          right: calc(90px + env(safe-area-inset-right, 0px));
+          bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+          width: 48px;
+          height: 48px;
+          font-size: 18px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
