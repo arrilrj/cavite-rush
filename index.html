@@ -11628,3 +11628,165 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           $("zAll").onclick = fitAll;
         }
 
+        // ================= loop & boot =================
+        let started = false,
+          last = 0;
+        function frame(t) {
+          const dt = Math.min(0.05, (t - last) / 1000 || 0);
+          last = t;
+          if (started) {
+            if (!modal) update(dt);
+            render(t);
+            if (modal === "map") drawBig(t);
+            hudT -= dt;
+            if (hudT <= 0) {
+              hudT = 0.12;
+              updateHUD();
+            }
+          }
+          requestAnimationFrame(frame);
+        }
+        function placePlayer() {
+          if (
+            S.px != null &&
+            S.py != null &&
+            !isWater(S.px, S.py) &&
+            roadAt(S.px, S.py)
+          ) {
+            P.x = S.px;
+            P.y = S.py;
+            P.a = S.pa || 0;
+          } else {
+            const r = POI.find((p) => p.n === "SM City Dasmariñas");
+            P.x = r.x;
+            P.y = r.y;
+            const s = roadAt(P.x, P.y);
+            P.a = s ? Math.atan2(s.by - s.ay, s.bx - s.ax) : 0;
+            if (s) {
+              const L = LANES[Math.min(2, s.c)][0];
+              P.x += -Math.sin(P.a) * L;
+              P.y += Math.cos(P.a) * L;
+            }
+          }
+          P.fuel = Math.min(tankL(), S.fuel == null ? tankL() : S.fuel);
+          P.turbo = turboMax();
+        }
+        function startGame() {
+          if (started) return;
+          unlockAudio();
+          if (!S.gfxSet) S.gfx = isTouch ? 0 : 1;
+          if (!S.missions) newMissions();
+          placePlayer();
+          setBikePaint();
+          applyGfx();
+          updateChunks(true);
+          cullTiles();
+          refreshCands();
+          updateNPCs(0.001, true);
+          for (let k = 0; k < pedTarget(); k++) spawnPed(true);
+          $("start").hidden = true;
+          $("hud").hidden = false;
+          if (isTouch) {
+            $("touch").hidden = false;
+            document.body.classList.add("touch");
+          }
+          resize();
+          started = true;
+          curCity = cityAt(P.x, P.y);
+          S.cities[curCity] = 1;
+          for (let i = 0; i < 3; i++) {
+            const o = makeOffer();
+            if (o) offers.push(o);
+          }
+          renderOrders();
+          updateHUD();
+          if (!S.seenHelp) {
+            S.seenHelp = 1;
+            setTimeout(
+              () =>
+                toast("📱 Buksan ang Bookings (B) para tumanggap ng order."),
+              600,
+            );
+            setTimeout(
+              () =>
+                toast(
+                  "Sundan ang asul na linya at ang arrow sa taas. Huminto sa bilog para mag-pickup.",
+                ),
+              4200,
+            );
+            setTimeout(
+              () => toast("🎥 Pindutin ang V para sa third-person view."),
+              8000,
+            );
+          } else
+            toast(
+              `Welcome back, rider! Araw ${S.day} · ${peso(S.money)}`,
+              "gold",
+            );
+        }
+        $("bStart").onclick = startGame;
+        let newArm = false;
+        $("bNew").onclick = () => {
+          if (!newArm) {
+            newArm = true;
+            $("bNew").textContent = "Sigurado? Pindutin ulit para burahin";
+            setTimeout(() => {
+              newArm = false;
+              $("bNew").textContent = "Bagong laro (burahin ang save)";
+            }, 3000);
+            return;
+          }
+          try {
+            localStorage.removeItem(SAVE_KEY);
+          } catch (e) {}
+          S = fresh();
+          $("bNew").hidden = true;
+          $("bStart").textContent = "SIMULAN ANG BYAHE";
+        };
+        addEventListener("beforeunload", () => {
+          if (started) save();
+        });
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden && started) save();
+        });
+        {
+          const c = cvs(160),
+            g = c.getContext("2d"),
+            im = g.createImageData(160, 160);
+          for (let i = 0; i < im.data.length; i += 4) {
+            const v = Math.random() * 255;
+            im.data[i] = im.data[i + 1] = im.data[i + 2] = v;
+            im.data[i + 3] = 255;
+          }
+          g.putImageData(im, 0, 0);
+          document.documentElement.style.setProperty(
+            "--grain",
+            `url(${c.toDataURL()})`,
+          );
+        }
+        if (isTouch)
+          document.querySelector(".keys").innerHTML =
+            '<div><b>◀ ▶</b> Liko</div><div><b>▲</b> Gas</div><div><b>▼</b> Preno / atras</div><div><b>⚡</b> Turbo</div><div><b>📱</b> Bookings</div><div><b>🗺️</b> Mapa (pinch para zoom)</div><div style="grid-column:1/-1">Tip: i-landscape ang phone para mas malawak ang kalsada. Naka-on ang tunog kahit naka-silent.</div>';
+        setTimeout(() => {
+          buildMapImg();
+          buildSignals();
+          buildStatic();
+          buildVGeo();
+          buildRider();
+          buildLabels();
+          buildPeds();
+          buildBlobs();
+          buildLightFx();
+          resize();
+          $("loading").hidden = true;
+          $("sbtns").hidden = false;
+          if (hasSave) {
+            $("bStart").textContent = `ITULOY · Lv ${S.lvl} · ${peso(S.money)}`;
+            $("bNew").hidden = false;
+          }
+          requestAnimationFrame(frame);
+        }, 30);
+      })();
+    </script>
+  </body>
+</html>
