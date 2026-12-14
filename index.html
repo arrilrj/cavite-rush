@@ -4610,3 +4610,138 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
             t.m.visible = Math.hypot(x - P.x, y - P.y) < 1500;
           }
         }
+        // ---------- malls at the big shopping POIs ----------
+        const MALLRE = /SM |Robinsons|Mall|Town Center/;
+        function buildMalls() {
+          const R = mulberry(77);
+          for (const p of POI) {
+            if (!MALLRE.test(p.n)) continue;
+            const s = roadAt(p.x, p.y);
+            if (!s) continue;
+            const a = Math.atan2(s.by - s.ay, s.bx - s.ax),
+              ux = Math.cos(a),
+              uy = Math.sin(a),
+              nx = -uy,
+              ny = ux;
+            let done = false;
+            for (const side of [1, -1]) {
+              let fw = 120,
+                dp = 80;
+              for (let tr = 0; tr < 3 && !done; tr++) {
+                const off = s.w / 2 + SWW[s.c] + 2 + dp / 2,
+                  cx = p.x + nx * side * off,
+                  cy = p.y + ny * side * off;
+                let ok = true;
+                for (const [q, r] of [
+                  [-0.5, -0.5],
+                  [0.5, -0.5],
+                  [0.5, 0.5],
+                  [-0.5, 0.5],
+                  [0, 0],
+                  [0, 0.5],
+                  [0, -0.5],
+                ]) {
+                  const wx = cx + ux * q * fw + nx * r * dp,
+                    wy = cy + uy * q * fw + ny * r * dp;
+                  if (nearestRoadEdge(wx, wy)[0] < 0.3 || isWater(wx, wy)) {
+                    ok = false;
+                    break;
+                  }
+                }
+                if (!ok) {
+                  fw *= 0.72;
+                  dp *= 0.72;
+                  continue;
+                }
+                const ht = 26 + R() * 16,
+                  gb = STRT.at(cx, cy),
+                  brand = hx(
+                    pick([
+                      "#1f5fae",
+                      "#c0392b",
+                      "#2f9e5f",
+                      "#d1ad5c",
+                      "#2b3440",
+                    ]),
+                  );
+                orientedBox(gb, cx, cy, a, fw, dp, 0, ht, [0.91, 0.89, 0.85]);
+                orientedBox(
+                  gb,
+                  cx,
+                  cy,
+                  a,
+                  fw + 0.5,
+                  dp + 0.5,
+                  ht - 6,
+                  ht - 1.5,
+                  brand,
+                );
+                const fx = cx - nx * side * (dp / 2),
+                  fy = cy - ny * side * (dp / 2);
+                orientedBox(
+                  gb,
+                  fx - nx * side * 0.3,
+                  fy - ny * side * 0.3,
+                  a,
+                  fw * 0.4,
+                  1,
+                  0.3,
+                  9,
+                  [0.35, 0.55, 0.68],
+                );
+                orientedBox(
+                  gb,
+                  fx - nx * side * 3,
+                  fy - ny * side * 3,
+                  a,
+                  fw * 0.45,
+                  6,
+                  9,
+                  9.8,
+                  [0.85, 0.85, 0.85],
+                );
+                const c = document.createElement("canvas");
+                c.width = 1024;
+                c.height = 128;
+                const g = c.getContext("2d");
+                g.fillStyle = "#fff";
+                g.fillRect(0, 0, 1024, 128);
+                g.fillStyle = "#1d2733";
+                g.font = '900 84px "Barlow Semi Condensed",Impact,sans-serif';
+                g.textAlign = "center";
+                g.textBaseline = "middle";
+                g.fillText(p.n.toUpperCase(), 512, 68);
+                const stx = tex(c, true, false);
+                const sm = new THREE.Mesh(
+                  new THREE.PlaneGeometry(fw * 0.7, (fw * 0.7) / 8),
+                  new THREE.MeshStandardMaterial({
+                    map: stx,
+                    emissive: 0xffffff,
+                    emissiveMap: stx,
+                    emissiveIntensity: 0,
+                    roughness: 0.45,
+                  }),
+                );
+                sm.position.set(
+                  fx - nx * side * 0.4,
+                  ht - 12,
+                  fy - ny * side * 0.4,
+                );
+                sm.rotation.y = Math.atan2(-nx * side, -ny * side);
+                scene.add(sm);
+                MALLSIGNS.push(sm);
+                addObs({
+                  x: cx,
+                  y: cy,
+                  ca: ux,
+                  sa: uy,
+                  hw: fw / 2,
+                  hh: dp / 2,
+                  br: Math.hypot(fw, dp) / 2,
+                });
+                done = true;
+              }
+              if (done) break;
+            }
+          }
+        }
