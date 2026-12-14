@@ -1902,3 +1902,60 @@
         const roads = [];
         RD.forEach(([name, c, a]) => roads.push({ name, c, p: pts(a) }));
 
+        // ================= geometry helpers =================
+        function inPoly(x, y, P) {
+          let c = false;
+          for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+            const xi = P[i][0],
+              yi = P[i][1],
+              xj = P[j][0],
+              yj = P[j][1];
+            if (
+              yi > y !== yj > y &&
+              x < ((xj - xi) * (y - yi)) / (yj - yi) + xi
+            )
+              c = !c;
+          }
+          return c;
+        }
+        let _t = 0;
+        function segD(px, py, ax, ay, bx, by) {
+          const dx = bx - ax,
+            dy = by - ay,
+            l2 = dx * dx + dy * dy;
+          let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          _t = t;
+          const qx = ax + dx * t - px,
+            qy = ay + dy * t - py;
+          return Math.sqrt(qx * qx + qy * qy);
+        }
+        function riverD(x, y, R) {
+          if (x < R.bb[0] || y < R.bb[1] || x > R.bb[2] || y > R.bb[3])
+            return 1e9;
+          let m = 1e9;
+          const p = R.p;
+          for (let i = 0; i < p.length - 1; i++) {
+            const d = segD(x, y, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]);
+            if (d < m) m = d;
+          }
+          return m;
+        }
+        function isWater(x, y) {
+          if (inPoly(x, y, BAY) || inPoly(x, y, LAKE)) return true;
+          for (const R of RIVERS) if (riverD(x, y, R) < R.w) return true;
+          return false;
+        }
+        function inPark(x, y, m) {
+          m = m || 0;
+          for (const p of PARKS) {
+            const dx = x - p.x,
+              dy = y - p.y;
+            if (dx * dx + dy * dy < (p.r + m) * (p.r + m)) return p;
+          }
+          if (inPoly(x, y, LAMESA)) return { kind: "forest" };
+          return null;
+        }
+        const inAirport = (x, y) => inPoly(x, y, AIRPORT);
+        const inMM = (x, y) => inPoly(x, y, MMB);
+
