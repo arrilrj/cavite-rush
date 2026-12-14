@@ -48,3 +48,87 @@
       href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Outfit:wght@500;600;700;800&display=swap"
     />
     <style>
+      /* Layout: full-bleed first-person 3D view; HUD pinned to the corners like a phone on a rider's handlebar mount.
+   Look: jeepney sign-painter yellow on night-asphalt navy. Single dark theme on purpose (it's a game screen). */
+      :root {
+        --ink: #120f24;
+        --panel: rgba(22, 16, 44, 0.82);
+        --panel-solid: #211a3d;
+        --line: rgba(255, 255, 255, 0.13);
+        --text: #f5efe1;
+        --mut: #b3a9cf;
+        --jeep: #d98aa3;
+        --go: #6fbf94;
+        --drop: #d9805f;
+        --sky: #7fb3d0;
+        --red: #d46a72;
+        --pink: #d9a0b4;
+        --display: "Chakra Petch", Impact, "Arial Black", sans-serif;
+        --body: "Outfit", system-ui, sans-serif;
+        color-scheme: dark;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: var(--ink);
+        color: var(--text);
+        font-family: var(--body);
+        font-size: 15px;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #game {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        background: #9ccbe8;
+      }
+      #glare {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 0;
+        height: 0;
+        pointer-events: none;
+        opacity: 0;
+        mix-blend-mode: screen;
+      }
+      #glare::before {
+        content: "";
+        position: absolute;
+        left: -60vmax;
+        top: -60vmax;
+        width: 120vmax;
+        height: 120vmax;
+        background: radial-gradient(
+          circle,
+          rgba(255, 244, 220, 0.95) 0,
+          rgba(255, 226, 170, 0.55) 4%,
+          rgba(255, 200, 140, 0.18) 14%,
+          rgba(255, 190, 120, 0) 38%
+        );
+      }
+      #glare::after {
+        content: "";
+        position: absolute;
+        left: -30vmax;
+        top: -2px;
+        width: 60vmax;
+        height: 4px;
+        background: linear-gradient(
+          90deg,
+          rgba(255, 230, 190, 0),
+          rgba(255, 236, 200, 0.55),
+          rgba(255, 230, 190, 0)
+        );
+        filter: blur(1px);
+      }
