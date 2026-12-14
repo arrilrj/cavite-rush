@@ -9801,3 +9801,162 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           }
         }
 
+        // ================= UI helpers =================
+        const peso = (n) => "₱" + Math.round(n).toLocaleString("en-PH");
+        function toast(msg, kind) {
+          const t = document.createElement("div");
+          t.className = "toast panel " + (kind || "");
+          t.textContent = msg;
+          const box = $("toasts");
+          box.appendChild(t);
+          while (box.children.length > 3) box.firstChild.remove();
+          setTimeout(() => t.remove(), 3400);
+        }
+        function showReceipt(o, lines, total, stars) {
+          const w = $("receiptWrap");
+          w.innerHTML = `<div id="receipt" class="panel"><h3>NAI-DELIVER!</h3><div class="note">${o.T.e} ${o.item} → ${o.B.n}</div>${lines.map(([a, b]) => `<div class="ln"><span>${a}</span><span>${b < 0 ? "−" : ""}${peso(Math.abs(b))}</span></div>`).join("")}<div class="tot"><span>Kita</span><span>${peso(total)}</span></div><div class="stars">${"★".repeat(stars)}${"☆".repeat(5 - stars)}</div></div>`;
+          clearTimeout(showReceipt.t);
+          showReceipt.t = setTimeout(() => {
+            w.innerHTML = "";
+          }, 3600);
+        }
+        function fmtTime(m) {
+          m = ((m % 1440) + 1440) % 1440;
+          let h = Math.floor(m / 60),
+            mm = Math.floor(m % 60);
+          const ap = h < 12 ? "AM" : "PM";
+          h = h % 12 || 12;
+          return `${h}:${String(mm).padStart(2, "0")} ${ap}`;
+        }
+        function fmtLeft(s) {
+          const neg = s < 0;
+          s = Math.abs(Math.round(s));
+          return (
+            (neg ? "+" : "") +
+            Math.floor(s / 60) +
+            ":" +
+            String(s % 60).padStart(2, "0")
+          );
+        }
+        function renderOrders() {
+          const L = $("orderList");
+          L.innerHTML = active
+            .map((o, i) => {
+              const left = o.limit - o.el;
+              const tgt = o.stage === "pickup" ? o.A : o.B;
+              const kb =
+                  o.kind === "rush"
+                    ? "⚡ "
+                    : o.kind === "pabili"
+                      ? "🛍️ "
+                      : o.kind === "multi"
+                        ? "📍 "
+                        : "",
+                stLbl =
+                  o.stage === "pickup"
+                    ? o.kind === "pabili"
+                      ? "BILHIN"
+                      : "PICKUP"
+                    : o.drops.length > 1
+                      ? `DROP ${o.di + 1}/${o.drops.length}`
+                      : "DELIVER";
+              return `<button class="oc panel pe ${i === focus ? "focus" : ""}" data-i="${i}"><div class="top"><span>${kb}${o.T.e} ${o.cust}</span><span class="stage ${o.stage === "pickup" ? "" : "d"}">${stLbl}</span></div>
+  <div class="where">${o.stage === "pickup" ? (o.kind === "pabili" ? "Bilhin sa" : "Kunin sa") : "Ihatid sa"} ${tgt.n}, ${tgt.city}</div><div class="top"><span class="tm ${left < 0 ? "late" : ""}" data-tm="${i}">${left < 0 ? "LATE " : ""}${fmtLeft(left)}</span><span style="color:var(--jeep)">${peso(o.pay)}</span></div></button>`;
+            })
+            .join("");
+        }
+        $("orderList").addEventListener("click", (e) => {
+          const b = e.target.closest(".oc");
+          if (!b) return;
+          focus = +b.dataset.i;
+          routeT = 0;
+          renderOrders();
+        });
+        let hudT = 0;
+        function updateHUD() {
+          $("money").textContent = Math.round(S.money).toLocaleString("en-PH");
+          $("lvl").textContent = S.lvl;
+          $("xpBar").style.width = (S.xp / xpNeed(S.lvl)) * 100 + "%";
+          $("rating").textContent = (S.rsum / S.rn).toFixed(2);
+          $("streak").textContent = S.streak;
+          $("clock").textContent = fmtTime(S.time);
+          let b = "";
+          if (isRush()) b += '<span class="chip rush">🚦 Rush +25%</span> ';
+          if (rain.on) b += '<span class="chip rain">🌧 Ulan +20%</span> ';
+          b += `<span class="chip surge">⚡ ${surge.city} x1.4</span>`;
+          $("badges").innerHTML = b;
+          $("spd").textContent = Math.round(Math.abs(P.v) * KMH);
+          $("motoName").textContent =
+            "🏍️ " + moto().n.toUpperCase() + " · " + moto().cc + "cc";
+          $("fuelBar").firstElementChild.style.width =
+            (P.fuel / tankL()) * 100 + "%";
+          $("turboBar").firstElementChild.style.width =
+            (P.turbo / turboMax()) * 100 + "%";
+          $("offerBadge").hidden = !offers.length;
+          $("offerBadge").textContent = offers.length;
+          active.forEach((o, i) => {
+            const el = document.querySelector(`[data-tm="${i}"]`);
+            if (el) {
+              const left = o.limit - o.el;
+              el.textContent = (left < 0 ? "LATE " : "") + fmtLeft(left);
+              el.classList.toggle("late", left < 0);
+            }
+          });
+          $("gasBtn").hidden =
+            !(nearGas && P.fuel < tankL() - 0.05) && !(P.fuel <= 0);
+          if (P.fuel <= 0 && !nearGas)
+            $("gasBtn").textContent =
+              "⛽ Bumili ng gas sa tindahan (₱150 · 1L)";
+          else
+            $("gasBtn").textContent =
+              `⛽ Magpa-gas · ${peso((tankL() - P.fuel) * 65)} (E)`;
+          // navigation panel
+          const seg = roadAt(P.x, P.y);
+          $("where").textContent = (
+            curCity +
+            " · " +
+            (seg ? seg.road.name : "Off-road")
+          ).toUpperCase();
+          const ft = focusTarget();
+          if (ft && nav) {
+            let L = 0,
+              px = P.x,
+              py = P.y,
+              aim = null,
+              acc = 0;
+            for (const p of nav.pts) {
+              const d = Math.hypot(p[0] - px, p[1] - py);
+              L += d;
+              acc += d;
+              if (!aim && acc > 45) aim = p;
+              px = p[0];
+              py = p[1];
+            }
+            L += Math.hypot(ft.x - px, ft.y - py);
+            if (!aim) aim = [ft.x, ft.y];
+            const rel = Math.atan2(aim[1] - P.y, aim[0] - P.x) - P.a;
+            $("navSvg").style.transform =
+              `rotate(${(rel * 180) / Math.PI + 90}deg)`;
+            $("navDist").textContent =
+              L < 1500
+                ? Math.round((L * 0.37) / 10) * 10 + " m"
+                : (L / PXKM).toFixed(1) + " km";
+            $("navTo").textContent =
+              (active[focus].stage === "pickup" ? "Pickup: " : "Drop: ") + ft.n;
+          } else {
+            $("navDist").textContent = "Walang order";
+            $("navTo").textContent = offers.length
+              ? `${offers.length} booking ang naghihintay (B)`
+              : "Maghintay ng booking…";
+            $("navSvg").style.transform = "rotate(0deg)";
+          }
+          const hold = $("hold");
+          if (P.holdO && P.hold > 0) {
+            hold.hidden = false;
+            const st = P.holdO.stage === "pickup";
+            const pc = Math.min(1, P.hold / 0.8) * 100;
+            hold.style.background = `conic-gradient(${st ? "#6fbf94" : "#d9805f"} ${pc}%, rgba(255,255,255,.15) 0)`;
+            $("holdTxt").textContent = st ? "PICKUP" : "DROP";
+          } else hold.hidden = true;
+        }
+
