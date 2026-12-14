@@ -9217,3 +9217,315 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
             M.torso.setMatrixAt(i, dummy.matrix);
             M.head.setMatrixAt(i, dummy.matrix);
             M.torso.setColorAt(i, p.shirt);
+            M.head.setColorAt(i, p.skin);
+            if (ry && p.umb && !fall) {
+              M.umb.setMatrixAt(ui, dummy.matrix);
+              M.umb.setColorAt(ui, p.uc);
+              ui++;
+            }
+            for (const [m, s, z] of [
+              [M.legL, sw, 0.3],
+              [M.legR, -sw, -0.3],
+            ]) {
+              const ox = -Math.sin(yaw) * z,
+                oz = -Math.cos(yaw) * z;
+              dummy.position.set(p.x + ox, p.base + 2.3 + bob, p.y + oz);
+              dummy.rotation.set(0, yaw, s - fall);
+              dummy.updateMatrix();
+              m.setMatrixAt(i, dummy.matrix);
+              m.setColorAt(i, p.pant);
+            }
+            const holdUmb = ry && p.umb && !fall;
+            for (const [m, s, z] of [
+              [M.armL, -sw * 0.75, 0.76],
+              [M.armR, sw * 0.75, -0.76],
+            ]) {
+              const ox = -Math.sin(yaw) * z,
+                oz = -Math.cos(yaw) * z,
+                raise = holdUmb && z < 0 ? -1.2 : 0;
+              dummy.position.set(p.x + ox, p.base + 3.85 + bob, p.y + oz);
+              dummy.rotation.set(raise ? 0 : 0, yaw, (raise || s) - fall);
+              dummy.updateMatrix();
+              m.setMatrixAt(i, dummy.matrix);
+              m.setColorAt(i, p.shirt);
+            }
+          }
+          for (const m of [M.torso, M.head, M.legL, M.legR, M.armL, M.armR]) {
+            m.count = peds.length;
+            m.instanceMatrix.needsUpdate = true;
+            if (m.instanceColor) m.instanceColor.needsUpdate = true;
+          }
+          M.umb.count = ui;
+          M.umb.instanceMatrix.needsUpdate = true;
+          if (M.umb.instanceColor) M.umb.instanceColor.needsUpdate = true;
+        }
+        function placeNPC(n) {
+          const r = n.r;
+          if (r.closed) {
+            if (n.s < 0) n.s += r.len;
+            if (n.s > r.len) n.s -= r.len;
+          } else if (n.s < 0 || n.s > r.len) {
+            n.s = clamp(n.s, 0, r.len);
+            n.dir *= -1;
+          }
+          while (n.i < r.p.length - 2 && n.s > r.cum[n.i + 1]) n.i++;
+          while (n.i > 0 && n.s < r.cum[n.i]) n.i--;
+          const a = r.p[n.i],
+            b = r.p[n.i + 1],
+            L = r.cum[n.i + 1] - r.cum[n.i] || 1,
+            t = (n.s - r.cum[n.i]) / L;
+          let fx = (b[0] - a[0]) / L,
+            fy = (b[1] - a[1]) / L;
+          if (n.dir < 0) {
+            fx = -fx;
+            fy = -fy;
+          }
+          n.x = a[0] + (b[0] - a[0]) * t - fy * n.lane;
+          n.y = a[1] + (b[1] - a[1]) * t + fx * n.lane;
+          n.a = Math.atan2(fy, fx);
+          n.fx = fx;
+          n.fy = fy;
+          if (n.obj) {
+            n.obj.position.set(n.x, RH[r.c], n.y);
+            n.obj.rotation.y = -(n.a + (n.yo || 0));
+          }
+        }
+        // positions a motorcycle may filter into (between lanes and along the edge)
+        const MOTOLANES = [
+          [4, 10.5, 21, 31.5, 38],
+          [5, 13.5, 22],
+          [3.5, 9.5, 15],
+        ];
+        function gTarget() {
+          const h = Math.floor(S.time / 60) % 24;
+          return Math.round((h < 5 || h >= 23 ? 10 : 30) * DENS());
+        }
+        function updateNPCs(dt, initial) {
+          candT -= dt;
+          if (candT <= 0) {
+            refreshCands();
+            candT = 1;
+          }
+          let nPL = 0;
+          for (const n of npcs) if (!n.g) nPL++;
+          for (let k = 0; k < (initial ? 200 : 4); k++)
+            if (nPL < npcTarget()) {
+              const c = npcs.length;
+              spawnNPC(initial);
+              if (npcs.length > c) nPL++;
+            }
+          for (let k = 0; k < (initial ? 60 : 2); k++)
+            if (npcs.length - nPL < gTarget()) spawnG(initial);
+          npcs = npcs.filter((n) => {
+            if (Math.hypot(n.x - P.x, n.y - P.y) < (n.g ? 1000 : RFAR))
+              return true;
+            scene.remove(n.obj);
+            n.obj.userData.bm.dispose();
+            return false;
+          });
+          const slow = isRush() ? 0.5 : 1;
+          for (const n of npcs) {
+            const d = VT[n.type];
+            let want = n.vmax * slow * (rain.on ? 0.85 : 1);
+            if (n.stop > 0) {
+              n.stop -= dt;
+              want = 0;
+            }
+            const dx = P.x - n.x,
+              dy = P.y - n.y,
+              fw = dx * n.fx + dy * n.fy,
+              lat = Math.abs(-dx * n.fy + dy * n.fx);
+            if (fw > 0 && fw < d.l / 2 + 40 && lat < d.w / 2 + 3) {
+              want = Math.min(want, Math.max(0, (fw - d.l / 2 - 6) * 1.5));
+              n.blocked += dt;
+              if (n.blocked > 1.6 && rnd() < dt * 0.8) {
+                sfx("honk2");
+                n.blocked = 0.6;
+              }
+            } else n.blocked = 0;
+            // yield to anyone on the crosswalk ahead
+            for (const p of peds) {
+              if (!p.onRoad || p.hit > 0) continue;
+              const qx = p.x - n.x,
+                qy = p.y - n.y,
+                pf = qx * n.fx + qy * n.fy;
+              if (pf <= 0 || pf > d.l / 2 + 26) continue;
+              if (Math.abs(-qx * n.fy + qy * n.fx) < d.w / 2 + 2.2)
+                want = Math.min(want, Math.max(0, (pf - d.l / 2 - 5) * 1.2));
+            }
+            if (n.g) {
+              n.v +=
+                want > n.v
+                  ? Math.min(10 * dt, want - n.v)
+                  : Math.max(-50 * dt, want - n.v);
+              if (n.v < 0) n.v = 0;
+              advG(n, n.v * dt);
+              placeG(n);
+              continue;
+            }
+            let lead = null;
+            for (const o of npcs) {
+              if (
+                o === n ||
+                o.g ||
+                o.r !== n.r ||
+                o.dir !== n.dir ||
+                Math.abs(o.lane - n.lane) > (d.w + VT[o.type].w) / 2 + 0.4
+              )
+                continue;
+              const gap = (o.s - n.s) * n.dir;
+              const need = (VT[o.type].l + d.l) / 2 + 4;
+              if (gap > 0 && gap < need + 30) {
+                const w2 = gap < need ? 0 : o.v + (gap - need) * 0.5;
+                if (w2 < want) {
+                  want = w2;
+                  lead = o;
+                }
+              }
+            }
+            // overtaking: on EDSA/expressways cars switch lanes; motorcycles weave through any gap
+            n.lcd = (n.lcd || 0) - dt;
+            const isMoto = n.type === "moto" || n.type === "ebike";
+            if (lead && lead.v < n.vmax * 0.8 && n.lcd <= 0) {
+              const opts = (
+                isMoto ? MOTOLANES[n.r.c] : n.r.c === 0 ? LANES[0] : []
+              )
+                .filter((L) => Math.abs(L - n.lane) > 2)
+                .sort((p, q) => Math.abs(p - n.lane) - Math.abs(q - n.lane));
+              for (const cand of opts) {
+                let clear = true;
+                for (const o of npcs) {
+                  if (o === n || o.g || o.r !== n.r || o.dir !== n.dir)
+                    continue;
+                  if (Math.abs(o.lane - cand) > (d.w + VT[o.type].w) / 2 + 0.8)
+                    continue;
+                  const gap = (o.s - n.s) * n.dir;
+                  if (gap > -d.l - 8 && gap < (VT[o.type].l + d.l) / 2 + 20) {
+                    clear = false;
+                    break;
+                  }
+                }
+                if (clear) {
+                  n.laneT = cand;
+                  n.lcd = 3 + rnd() * 4;
+                  break;
+                }
+              }
+            } else if (isMoto && n.lcd < -5 && n.laneT !== n.lane0) {
+              n.laneT = n.lane0;
+              n.lcd = 2;
+            }
+            {
+              const dl = (n.laneT ?? n.lane) - n.lane;
+              n.lane += clamp(
+                dl,
+                -(isMoto ? 7 : 4.5) * dt,
+                (isMoto ? 7 : 4.5) * dt,
+              );
+              n.yo = n.v > 3 ? clamp(dl * 0.07, -0.16, 0.16) : 0;
+            }
+            // stop for red/yellow lights at avenue crossings
+            if (n.r.xings)
+              for (const xg of n.r.xings) {
+                const ds = (xg.s - n.s) * n.dir,
+                  stopAt = ds - xg.hw - d.l / 2 - 2;
+                if (ds <= 0 || ds > 130) continue;
+                if (stopAt < -1) continue;
+                const st = sigState(xg.sig, xg.idx);
+                if (st === "r" || (st === "y" && stopAt > 12))
+                  want = Math.min(want, Math.max(0, stopAt) * 0.9);
+                break;
+              }
+            // jeepneys pull over to the curb, wait while passengers get on and off, then merge back
+            if (n.type === "jeep" && n.r.c >= 1) {
+              if (n.nextStop == null) n.nextStop = 4 + rnd() * 16;
+              if (n.jStop > 0) {
+                const curb = n.lane0 + (n.r.c === 1 ? 6 : 3.5);
+                n.laneT = curb;
+                const there = Math.abs(n.lane - curb) < 0.7;
+                want = Math.min(want, there ? 0 : 12);
+                if (there && n.v < 1) {
+                  n.jStop -= dt;
+                  n.paxT -= dt;
+                  if (
+                    n.paxT <= 0 &&
+                    n.pax > 0 &&
+                    Math.hypot(n.x - P.x, n.y - P.y) < 520
+                  ) {
+                    spawnPax(n, rnd() < 0.5);
+                    n.pax--;
+                    n.paxT = 0.9 + rnd() * 0.8;
+                  }
+                }
+                if (n.jStop <= 0) {
+                  n.laneT = n.lane0;
+                  n.nextStop = 12 + rnd() * 22;
+                }
+              } else {
+                n.nextStop -= dt;
+                if (n.nextStop <= 0 && n.v > 4) {
+                  n.jStop = 3 + rnd() * 4;
+                  n.pax = rint(1, 3);
+                  n.paxT = 0.5;
+                }
+              }
+            }
+            n.brake = want < n.v - 2;
+            n.v +=
+              want > n.v
+                ? Math.min(14 * dt, want - n.v)
+                : Math.max(-60 * dt, want - n.v);
+            if (n.v < 0) n.v = 0;
+            n.s += n.dir * n.v * dt;
+            placeNPC(n);
+          }
+        }
+        function npcCollide() {
+          if (P.crash > 0) return;
+          for (const n of npcs) {
+            const d = VT[n.type];
+            const dx = P.x - n.x,
+              dy = P.y - n.y;
+            const fw = dx * n.fx + dy * n.fy,
+              lt = -dx * n.fy + dy * n.fx;
+            if (Math.abs(fw) < d.l / 2 + 2.6 && Math.abs(lt) < d.w / 2 + 1.1) {
+              const rel = Math.abs(
+                P.v - n.v * (Math.cos(P.a) * n.fx + Math.sin(P.a) * n.fy),
+              );
+              const push = (d.w / 2 + 1.3 - Math.abs(lt)) * Math.sign(lt || 1);
+              P.x += -n.fy * push;
+              P.y += n.fx * push;
+              if (rel < 14) {
+                P.v *= 0.6;
+                continue;
+              }
+              P.v = -P.v * 0.3;
+              P.crash = 0.7;
+              P.shake = Math.min(1, rel / 40);
+              n.stop = 1.5;
+              sfx("crash");
+              let hurt = false;
+              for (const o of active)
+                if (o.stage === "deliver" && o.T.fr > 0) {
+                  o.cond = Math.max(
+                    0,
+                    o.cond -
+                      Math.round(6 + o.T.fr * 10 * Math.min(1.5, rel / 45)),
+                  );
+                  hurt = true;
+                }
+              toast(
+                pick([
+                  "Aray ko! 😵",
+                  "Ingat, boss!",
+                  "Hala, nabangga!",
+                  "Dahan-dahan lang, kuya!",
+                  "Lagot, yung order!",
+                ]) + (hurt ? " Nasira ng konti ang dala mo." : ""),
+                "bad",
+              );
+              return;
+            }
+          }
+        }
+
