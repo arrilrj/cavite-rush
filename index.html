@@ -8156,3 +8156,228 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           holdO: null,
         };
 
+        // ================= orders =================
+        const TYPES = [
+          {
+            k: "food",
+            e: "🍔",
+            n: "Food",
+            m: 1.15,
+            t: 0.85,
+            fr: 0.7,
+            lv: 1,
+            items: [
+              "Lechon manok (2 pcs)",
+              "Milk tea x4",
+              "Pancit bilao",
+              "Sisig meals x3",
+              "Pizza (2 boxes)",
+              "Halo-halo x2",
+              "Inasal combo x2",
+              "Lugaw at tokwa",
+              "Bilao ng palabok",
+            ],
+          },
+          {
+            k: "parcel",
+            e: "📦",
+            n: "Parcel",
+            m: 1.0,
+            t: 1.0,
+            fr: 0.25,
+            lv: 1,
+            items: [
+              "Online shop parcel",
+              "Shoe box",
+              "Phone accessories",
+              "Damit (3 pcs)",
+              "Laptop bag",
+              "Gadget box",
+              "Libro at notebooks",
+            ],
+          },
+          {
+            k: "grocery",
+            e: "🛒",
+            n: "Groceries",
+            m: 1.1,
+            t: 1.1,
+            fr: 0.35,
+            lv: 2,
+            heavy: 1,
+            items: [
+              "Palengke goods",
+              "Bigas 10kg",
+              "Groceries (3 bags)",
+              "Prutas basket",
+              "Tubig 2 galon",
+            ],
+          },
+          {
+            k: "docs",
+            e: "📄",
+            n: "Express Docs",
+            m: 1.45,
+            t: 0.7,
+            fr: 0,
+            lv: 3,
+            items: [
+              "Signed contracts",
+              "Visa documents",
+              "Tax forms (rush)",
+              "Court papers",
+              "Bank documents",
+            ],
+          },
+          {
+            k: "fragile",
+            e: "🎂",
+            n: "Fragile",
+            m: 1.5,
+            t: 1.0,
+            fr: 1.5,
+            lv: 4,
+            items: [
+              "Birthday cake",
+              "Flower bouquet",
+              "Glassware set",
+              "Leche flan tray",
+              "Ceramic vase",
+            ],
+          },
+          {
+            k: "bulk",
+            e: "🧳",
+            n: "Bulk",
+            m: 1.9,
+            t: 1.2,
+            fr: 0.45,
+            lv: 6,
+            heavy: 1,
+            items: [
+              "Balikbayan mini box",
+              "Office supplies",
+              "Electric fan",
+              "Event giveaways",
+            ],
+          },
+        ];
+        const NAMES = [
+          "Ate Joy",
+          "Kuya Mark",
+          "Tita Baby",
+          "Sir Paolo",
+          "Ma'am Liza",
+          "Kuya Jun",
+          "Ate Rose",
+          "Lola Nena",
+          "Boss Ramon",
+          "Sir Migs",
+          "Ate Grace",
+          "Kuya Bong",
+          "Tito Boy",
+          "Ma'am Cha",
+          "Kuya Jessie",
+          "Ate Weng",
+          "Sir Dennis",
+          "Ate Pia",
+          "Kuya Ronnie",
+          "Tita Marites",
+          "Bunso",
+          "Kuya Elmer",
+          "Ate Lovely",
+          "Sir JM",
+        ];
+        const NOTES_PICK = [
+          "Ready na po yung order!",
+          "Sandali lang boss, binabalot pa.",
+          "Ingat sa byahe, kuya!",
+          "Paki-ingatan po ha.",
+        ];
+        const NOTES_DROP = [
+          "Salamat po kuya! Ingat!",
+          "Ang bilis mo boss!",
+          "Sa guard house na lang po.",
+          "Wow mainit pa! Salamat!",
+          "Pa-picture na lang po ng proof.",
+          "God bless po, rider!",
+        ];
+        let offers = [],
+          active = [],
+          focus = 0,
+          offerTimer = 2,
+          oid = 1,
+          surge = { city: "Dasmariñas" },
+          rain = { on: false, until: 0 },
+          lastHour = -1;
+        const isRush = () => {
+          const h = Math.floor(S.time / 60) % 24;
+          return (h >= 7 && h < 9) || (h >= 17 && h < 20);
+        };
+        function makeOffer() {
+          const near = POI.map((p) => ({
+            p,
+            d: Math.hypot(p.x - P.x, p.y - P.y),
+          })).sort((a, b) => a.d - b.d);
+          const A = pick(
+            near.slice(0, Math.max(4, near.filter((o) => o.d < 2200).length)),
+          ).p;
+          const cands = POI.filter((p) => {
+            if (p === A) return false;
+            const d = Math.hypot(p.x - A.x, p.y - A.y);
+            return d > 1100 && d < 4500 + S.lvl * 450;
+          });
+          if (!cands.length) return null;
+          const B = pick(cands);
+          const types = TYPES.filter((t) => t.lv <= S.lvl);
+          let T = pick(types);
+          if (rnd() < 0.35) T = TYPES[0];
+          const pn = nearestNode(P.x, P.y, false);
+          const r1 = astar(pn, A.node),
+            r2 = astar(A.node, B.node);
+          if (!r2) return null;
+          // special bookings: MULTI-STOP (2–3 drop-offs), RUSH (much more pay, much less time), PABILI (you pay for the item first; reimbursed on delivery)
+          let kind = "normal",
+            extraL = 0,
+            cost = 0;
+          const drops = [B],
+            roll = rnd();
+          if (S.lvl >= 2 && roll < 0.15) {
+            let prev = B;
+            const n = rint(1, 2);
+            for (let k = 0; k < n; k++) {
+              const c = POI.filter(
+                (p) =>
+                  p !== A &&
+                  !drops.includes(p) &&
+                  Math.hypot(p.x - prev.x, p.y - prev.y) > 700 &&
+                  Math.hypot(p.x - prev.x, p.y - prev.y) < 2800,
+              );
+              if (!c.length) break;
+              const nx = pick(c),
+                rr = astar(prev.node, nx.node);
+              if (!rr) break;
+              extraL += rr.len;
+              drops.push(nx);
+              prev = nx;
+            }
+            if (drops.length > 1) kind = "multi";
+          } else if (roll < 0.3) kind = "rush";
+          else if (roll < 0.45) {
+            kind = "pabili";
+            cost = rint(3, 12) * 50;
+          }
+          const l1 = r1 ? r1.len : Math.hypot(A.x - P.x, A.y - P.y) * 1.3,
+            l2 = r2.len + extraL,
+            km = l2 / PXKM;
+          let mult = T.m;
+          const tags = [];
+          if (isRush()) {
+            mult *= 1.25;
+            tags.push("Rush hour +25%");
+          }
+          if (rain.on) {
+            mult *= 1.2;
+            tags.push("Ulan +20%");
+          }
+          if (drops[drops.length - 1].city === surge.city) {
