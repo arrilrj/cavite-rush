@@ -6462,3 +6462,347 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
                   0.5,
                   CHROME,
                 );
+                for (const wx2 of [l * 0.32, -l * 0.32])
+                  d.box(
+                    wx2 - 1.4,
+                    0.85,
+                    s * (w / 2 - 0.35),
+                    0.12,
+                    1.1,
+                    0.9,
+                    [0.1, 0.1, 0.11],
+                  );
+              }
+              d.box(l / 2 - 3.47, 6.81, 0, 0.1, 0.82, 4.7, [0.88, 0.9, 0.92]);
+            } else if (t === "suv") {
+              addBody(b, d, "suv", l, w);
+              carTrim(d, l, w, 2.4);
+              for (const s of [-1, 1])
+                d.box(
+                  -1,
+                  5.85,
+                  s * (w / 2 - 0.7),
+                  l * 0.55,
+                  0.15,
+                  0.18,
+                  [0.2, 0.2, 0.2],
+                );
+              wheels(d, l, w, 1.1);
+            } else if (t === "van") {
+              addBody(b, d, "van", l, w);
+              carTrim(d, l, w, 2.2);
+              wheels(d, l, w, 0.95);
+            } else if (t === "trike") {
+              b.box(0.2, 2.2, 0.8, 5.4, 2.6, 2.6, [1, 1, 1]);
+              b.box(0, 5.4, 0.3, 6.4, 0.3, 4.2, [1, 1, 1]);
+              d.box(0.4, 3.4, 0.8, 4, 1.2, 2.62, DARK);
+              for (const [x, z] of [
+                [-2.8, -1.6],
+                [2.8, -1.6],
+                [-2.8, 2],
+                [2.8, 2],
+              ])
+                d.box(x, 3.8, z, 0.2, 3.2, 0.2, [0.2, 0.2, 0.2]);
+              d.box(0.4, 1.4, -1.3, 4.6, 1.2, 0.7, [0.15, 0.15, 0.17]);
+              d.box(2.4, 0.8, -1.3, 1.6, 1.6, 0.5, TIRE);
+              d.box(-1.8, 0.8, -1.3, 1.6, 1.6, 0.5, TIRE);
+              d.box(-0.6, 0.8, 2.1, 1.6, 1.6, 0.5, TIRE);
+              d.box(-0.2, 3.0, -1.3, 1.1, 2.2, 1.2, [0.25, 0.3, 0.4]);
+              d.box(0, 4.6, -1.3, 1.1, 1.1, 1.1, [0.15, 0.15, 0.15]);
+            } else if (t === "ebike") {
+              b.box(0, 1.7, 0, 4.8, 1.5, 2.6, [1, 1, 1]);
+              b.box(-0.2, 4.9, 0, 4.6, 0.2, 2.8, [1, 1, 1]);
+              d.box(1.6, 1.0, 0, 1.2, 1.2, 0.4, TIRE);
+              d.box(-1.6, 1.0, 1.1, 1.2, 1.2, 0.4, TIRE);
+              d.box(-1.6, 1.0, -1.1, 1.2, 1.2, 0.4, TIRE);
+              for (const [x, z] of [
+                [2, 0],
+                [-2.2, -1.2],
+                [-2.2, 1.2],
+              ])
+                d.box(x, 3.4, z, 0.15, 3, 0.15, [0.2, 0.2, 0.2]);
+              d.box(2.2, 3.3, 0, 0.1, 1.4, 2.2, DARK);
+              d.box(0.6, 3.0, 0, 1, 1.8, 1.2, [0.6, 0.3, 0.3]);
+              d.box(0.7, 4.25, 0, 0.9, 0.9, 0.9, [0.2, 0.15, 0.1]);
+            } else if (t === "bus") {
+              addBody(b, d, "bus", l, w);
+              d.box(0, 6.1, 0, l * 0.92, 2.4, w * 1.01, DARK);
+              d.box(l / 2 + 0.02, 5.4, 0, 0.1, 3.4, w * 0.9, DARK);
+              d.box(0, 8.85, 0, l * 0.95, 0.3, w * 0.95, [0.92, 0.92, 0.92]);
+              d.box(-3, 9.5, 0, 6, 1, 4, [0.7, 0.72, 0.75]);
+              wheels(d, l, w, 1.2);
+            } else if (t === "truck") {
+              addBody(b, d, "cab", l, w);
+              d.box(l / 2 - 0.4, 4.6, 0, 0.2, 2, w * 0.85, DARK);
+              d.box(-3, 4.6, 0, l - 6.5, 7.2, w * 1.02, [0.9, 0.88, 0.82]);
+              wheels(d, l, w, 1.1);
+            } else {
+              b.box(0, 1.6, 0, l * 0.7, 1.2, 0.9, [1, 1, 1]);
+              d.box(l * 0.35, 0.8, 0, 1.6, 1.6, 0.5, TIRE);
+              d.box(-l * 0.35, 0.8, 0, 1.6, 1.6, 0.5, TIRE);
+              d.box(-0.3, 3.4, 0, 1.2, 2.6, 1.4, [0.2, 0.3, 0.45]);
+              d.box(-0.1, 5.1, 0, 1.2, 1.2, 1.2, [0.15, 0.15, 0.15]);
+            }
+            if (t !== "moto" && t !== "trike" && t !== "ebike") {
+              const hy = t === "bus" ? 2.5 : t === "jeep" ? 2.4 : 1.9;
+              for (const s of [-1, 1]) {
+                d.box(l / 2 + 0.02, hy, s * (w / 2 - 0.8), 0.15, 0.6, 1, HEAD);
+                d.box(-l / 2 - 0.02, hy, s * (w / 2 - 0.8), 0.15, 0.6, 1, TAIL);
+              }
+            }
+            VGEO[t] = { b: b.geo(), d: d.geo() };
+          }
+          // jeepney art panels + route signboards: one geometry per livery, all sampling JEEPTEX
+          VGEO.jeepArt = [];
+          const { l, w } = VT.jeep;
+          for (let v = 0; v < JEEP_ART.length; v++) {
+            const g = new GB(),
+              y0 = v * 200,
+              U = (x0, yy, ww, hh) => {
+                const u0 = x0 / 1024,
+                  u1 = (x0 + ww) / 1024,
+                  vt = 1 - yy / 1024,
+                  vb = 1 - (yy + hh) / 1024;
+                return [
+                  [u0, vb],
+                  [u1, vb],
+                  [u1, vt],
+                  [u0, vt],
+                ];
+              };
+            for (const s of [-1, 1])
+              signQuad(
+                g,
+                -2.1,
+                s * (w / 2),
+                0,
+                s,
+                6.2,
+                2.15,
+                3.95,
+                U(4, y0 + 4, 760, 112),
+                [1, 1, 1],
+                0.09,
+              );
+            signQuad(
+              g,
+              l / 2 - 3.4,
+              0,
+              1,
+              0,
+              2.3,
+              6.42,
+              7.2,
+              U(780, y0 + 4, 240, 58),
+              [1, 1, 1],
+              0.05,
+            );
+            for (const s of [-1, 1])
+              signQuad(
+                g,
+                -6.3,
+                s * (w / 2),
+                0,
+                s,
+                2.0,
+                5.8,
+                6.3,
+                U(780, y0 + 70, 240, 40),
+                [1, 1, 1],
+                0.12,
+              );
+            VGEO.jeepArt.push(g.geo());
+          }
+        }
+        // hand-painted jeepney liveries (sides) and route boards (front + small side plates)
+        const JEEP_ART = [
+          ["GOD BLESS OUR TRIP", "QUIAPO ⇄ CUBAO", "#c0392b", "#f2c230"],
+          ["KING OF THE ROAD", "BACLARAN – DIVISORIA", "#1f6fb2", "#ffffff"],
+          ["MARIA'S PRIDE", "MONUMENTO – RECTO", "#2f8f4e", "#ffe08a"],
+          ["BIYAHENG LANGIT", "PASAY – LAWTON", "#8e3fb3", "#f4f4f4"],
+          ["JUAN'S EXPRESS", "STA. MESA – QUIAPO", "#e0672b", "#1d2733"],
+        ];
+        const JEEPTEX = (() => {
+          const c = cvs(1024),
+            g = c.getContext("2d");
+          g.fillStyle = "#ddd";
+          g.fillRect(0, 0, 1024, 1024);
+          JEEP_ART.forEach(([name, route, c1, c2], v) => {
+            const y = v * 200;
+            const gr = g.createLinearGradient(0, y, 0, y + 120);
+            gr.addColorStop(0, "#f4f4f2");
+            gr.addColorStop(1, "#cfd3d6");
+            g.fillStyle = gr;
+            g.fillRect(4, y + 4, 760, 112);
+            g.fillStyle = c1;
+            g.fillRect(4, y + 70, 760, 22);
+            g.fillStyle = c2;
+            g.fillRect(4, y + 92, 760, 8);
+            g.fillStyle = c1;
+            g.fillRect(4, y + 100, 760, 6);
+            for (let k = 0; k < 7; k++) {
+              g.fillStyle = k % 2 ? c2 : c1;
+              g.beginPath();
+              const fx = 40 + k * 30;
+              g.moveTo(fx, y + 70);
+              g.quadraticCurveTo(fx + 40, y + 40 - k * 2, fx + 70, y + 70);
+              g.fill();
+            }
+            g.fillStyle = c1;
+            g.font = 'italic 900 44px Georgia,"Times New Roman",serif';
+            g.textAlign = "center";
+            g.textBaseline = "middle";
+            g.strokeStyle = "#1b1b1b";
+            g.lineWidth = 3;
+            g.strokeText(name, 470, y + 42);
+            g.fillText(name, 470, y + 42);
+            g.fillStyle = "#9aa3aa";
+            for (let k = 0; k < 12; k++) {
+              g.beginPath();
+              g.arc(620 + k * 12, y + 16, 3, 0, 6.28);
+              g.fill();
+            }
+            g.fillStyle = "#fff";
+            g.fillRect(780, y + 4, 240, 58);
+            g.strokeStyle = c1;
+            g.lineWidth = 5;
+            g.strokeRect(782, y + 6, 236, 54);
+            g.fillStyle = "#111";
+            let fs = 30;
+            g.font = `900 ${fs}px Impact,"Barlow Semi Condensed",sans-serif`;
+            while (g.measureText(route).width > 220) {
+              fs -= 2;
+              g.font = `900 ${fs}px Impact,"Barlow Semi Condensed",sans-serif`;
+            }
+            g.fillText(route, 900, y + 34);
+            g.fillStyle = c2;
+            g.fillRect(780, y + 70, 240, 40);
+            g.fillStyle = c1;
+            g.font = "900 24px Impact,sans-serif";
+            g.fillText(route.split(/ [⇄–] /)[0], 900, y + 91);
+          });
+          return tex(c, true, false);
+        })();
+        const jeepArtMat = new THREE.MeshStandardMaterial({
+          map: JEEPTEX,
+          roughness: 0.35,
+          metalness: 0.1,
+          emissive: 0xffffff,
+          emissiveMap: JEEPTEX,
+          emissiveIntensity: 0,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        });
+        // clear-coated car paint reflects the sky; trim/glass/tires share one glossy vertex-colored material
+        function paintMat(col, fog) {
+          return new THREE.MeshPhysicalMaterial({
+            color: Array.isArray(col)
+              ? new THREE.Color(LIN(col[0]), LIN(col[1]), LIN(col[2]))
+              : lin(col),
+            metalness: 0.3,
+            roughness: 0.34,
+            clearcoat: 0.9,
+            clearcoatRoughness: 0.07,
+            envMapIntensity: 1.15,
+            fog: fog !== false,
+          });
+        }
+        const vDetailMat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.3,
+          metalness: 0.3,
+          envMapIntensity: 1.3,
+        });
+        function makeVeh(type, col) {
+          const g = new THREE.Group();
+          const bm = paintMat(col);
+          const a = new THREE.Mesh(VGEO[type].b, bm),
+            b = new THREE.Mesh(VGEO[type].d, vDetailMat);
+          a.castShadow = b.castShadow = true;
+          g.add(a, b);
+          if (type === "jeep")
+            g.add(new THREE.Mesh(pick(VGEO.jeepArt), jeepArtMat));
+          g.userData.bm = bm;
+          scene.add(g);
+          return g;
+        }
+        // soft contact shadows (ambient occlusion) under every vehicle, person and your bike — two instanced draws
+        const BLOBTEX = (() => {
+          const c = cvs(128),
+            g = c.getContext("2d"),
+            gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+          gr.addColorStop(0, "rgba(0,0,0,0.85)");
+          gr.addColorStop(0.55, "rgba(0,0,0,0.45)");
+          gr.addColorStop(1, "rgba(0,0,0,0)");
+          g.fillStyle = gr;
+          g.fillRect(0, 0, 128, 128);
+          return tex(c, false, false);
+        })();
+        let blobV = null,
+          blobP = null;
+        function buildBlobs() {
+          const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+          const mk = (n, op) => {
+            const m = new THREE.InstancedMesh(
+              geo,
+              new THREE.MeshBasicMaterial({
+                map: BLOBTEX,
+                color: 0x000000,
+                transparent: true,
+                opacity: op,
+                depthWrite: false,
+                polygonOffset: true,
+                polygonOffsetFactor: -4,
+              }),
+              n,
+            );
+            m.count = 0;
+            m.frustumCulled = false;
+            m.renderOrder = 1;
+            scene.add(m);
+            return m;
+          };
+          blobV = mk(300, 0.6);
+          blobP = mk(200, 0.5);
+        }
+        function updateBlobs() {
+          let k = 0;
+          const o = new THREE.Object3D();
+          const put = (x, y, h, a, sl, sw) => {
+            o.position.set(x, h, y);
+            o.rotation.set(0, -a, 0);
+            o.scale.set(sl, 1, sw);
+            o.updateMatrix();
+            blobV.setMatrixAt(k++, o.matrix);
+          };
+          put(P.x, P.y, (P.cls < 0 ? SWH : RH[P.cls]) + 0.08, P.a, 7, 3.2);
+          for (const n of npcs) {
+            if (k >= 299) break;
+            const dx = n.x - P.x,
+              dy = n.y - P.y;
+            if (dx * dx + dy * dy > 600 * 600) continue;
+            const d = VT[n.type];
+            put(
+              n.x,
+              n.y,
+              (n.g ? RH[3] : RH[n.r.c]) + 0.08,
+              n.a,
+              d.l * 1.18,
+              d.w * 1.45,
+            );
+          }
+          blobV.count = k;
+          blobV.instanceMatrix.needsUpdate = true;
+          k = 0;
+          for (const p of peds) {
+            if (k >= 199) break;
+            o.position.set(p.x, p.base + 0.07, p.y);
+            o.rotation.set(0, 0, 0);
+            o.scale.set(3.2, 1, 3.2);
+            o.updateMatrix();
+            blobP.setMatrixAt(k++, o.matrix);
+          }
+          blobP.count = k;
+          blobP.instanceMatrix.needsUpdate = true;
+        }
+
