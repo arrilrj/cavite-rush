@@ -17,3 +17,6 @@ Open index.html in your browser, or visit the live demo above. No installation n
 
 ## Built With
 HTML, CSS, JavaScript and Three.js.
+
+## Author
+Arril Ricajane O. Carlos
