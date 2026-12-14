@@ -611,3 +611,89 @@
         letter-spacing: 2px;
       }
 
+      /* touch controls */
+      #touch {
+        position: absolute;
+        inset: auto 0 0 0;
+        height: 0;
+      }
+      .tb {
+        position: absolute;
+        bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+        width: 74px;
+        height: 74px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        background: rgba(11, 21, 31, 0.55);
+        font-size: 26px;
+        font-weight: 800;
+        display: grid;
+        place-items: center;
+        touch-action: none;
+        pointer-events: auto;
+      }
+      .tb.on {
+        background: rgba(217, 179, 106, 0.45);
+      }
+      #tL {
+        left: calc(16px + env(safe-area-inset-left, 0px));
+      }
+      #tR {
+        left: calc(100px + env(safe-area-inset-left, 0px));
+      }
+      #tG {
+        right: calc(16px + env(safe-area-inset-right, 0px));
+        width: 86px;
+        height: 86px;
+        background: rgba(111, 191, 148, 0.3);
+      }
+      #tB {
+        right: calc(110px + env(safe-area-inset-right, 0px));
+      }
+      #tT {
+        right: calc(36px + env(safe-area-inset-right, 0px));
+        bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+        width: 56px;
+        height: 56px;
+        font-size: 20px;
+        background: rgba(127, 179, 208, 0.3);
+      }
+      #tH {
+        right: calc(112px + env(safe-area-inset-right, 0px));
+        bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+        width: 56px;
+        height: 56px;
+        font-size: 22px;
+        background: rgba(217, 179, 106, 0.3);
+      }
+      body.touch #menu {
+        flex-direction: column;
+        bottom: auto;
+        top: 50%;
+        transform: translateY(-50%);
+        gap: 6px;
+      }
+      body.touch #menu kbd,
+      body.touch .lbl {
+        display: none;
+      }
+      body.touch .mb {
+        width: 46px;
+        height: 46px;
+        padding: 0;
+        justify-content: center;
+        font-size: 20px;
+        border-radius: 12px;
+      }
+      body.touch #gasBtn {
+        bottom: calc(190px + env(safe-area-inset-bottom, 0px));
+      }
+      body.touch #hud,
+      body.touch #game {
+        -webkit-touch-callout: none;
+      }
+      .tb {
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
