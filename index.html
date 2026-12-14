@@ -7504,3 +7504,386 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
           const fu = P.fuel / tankL();
           g.fillStyle = "#262a30";
           g.fillRect(c - 40, c + 80, 80, 8);
+          g.fillStyle = fu < 0.2 ? "#ff4a3a" : "#d9b36a";
+          g.fillRect(c - 40, c + 80, 80 * fu, 8);
+          for (const s of [-1, 1]) {
+            const on = P.steer * s > 0.5 && Math.floor(SIMT * 2.5) % 2 === 0;
+            g.fillStyle = on ? "#36e07a" : "#1a2a1f";
+            g.beginPath();
+            g.moveTo(c + s * 44, c - 70);
+            g.lineTo(c + s * 58, c - 62);
+            g.lineTo(c + s * 44, c - 54);
+            g.fill();
+          }
+          const a = ang(sp);
+          g.strokeStyle = "#ff3b2f";
+          g.lineWidth = 4;
+          g.beginPath();
+          g.moveTo(c - Math.cos(a) * 14, c - Math.sin(a) * 14);
+          g.lineTo(c + Math.cos(a) * 100, c + Math.sin(a) * 100);
+          g.stroke();
+          g.fillStyle = "#2a2e34";
+          g.beginPath();
+          g.arc(c, c, 10, 0, 6.283);
+          g.fill();
+          dialTex.needsUpdate = true;
+        }
+        // head/tail lamps, brake lights (bright red whenever slowing), amber blinkers during lane changes,
+        // and on wet nights long shimmering streaks of every light reflected on the road
+        const STREAKTEX = (() => {
+          const c = cvs(128),
+            g = c.getContext("2d");
+          g.setTransform(0.16, 0, 0, 1, 64 * 0.84, 0);
+          const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+          gr.addColorStop(0, "rgba(255,255,255,.9)");
+          gr.addColorStop(0.35, "rgba(255,255,255,.35)");
+          gr.addColorStop(1, "rgba(255,255,255,0)");
+          g.fillStyle = gr;
+          g.fillRect(0, 0, 128, 128);
+          return tex(c, true, false);
+        })();
+        let brakeGlow, sigGlow, reflHead, reflTail, reflLamp;
+        function buildLightFx() {
+          const mk = (map, col, size, n) => {
+            const g = new THREE.BufferGeometry();
+            g.setAttribute(
+              "position",
+              new THREE.BufferAttribute(new Float32Array(n * 3), 3),
+            );
+            g.setDrawRange(0, 0);
+            const p = new THREE.Points(
+              g,
+              new THREE.PointsMaterial({
+                map,
+                size,
+                color: lin(col),
+                transparent: true,
+                opacity: 0,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+              }),
+            );
+            p.frustumCulled = false;
+            scene.add(p);
+            return p;
+          };
+          brakeGlow = mk(GLOWTEX, "#ff1a10", 7, 500);
+          sigGlow = mk(GLOWTEX, "#ffa21a", 5.5, 300);
+          reflHead = mk(STREAKTEX, "#ffe2a8", 24, 500);
+          reflTail = mk(STREAKTEX, "#ff3020", 18, 500);
+          const lp = new Float32Array(LAMPS.length);
+          for (let i = 0; i < LAMPS.length; i += 3) {
+            lp[i] = LAMPS[i];
+            lp[i + 1] = 0.75;
+            lp[i + 2] = LAMPS[i + 2];
+          }
+          const lg = new THREE.BufferGeometry();
+          lg.setAttribute("position", new THREE.BufferAttribute(lp, 3));
+          reflLamp = new THREE.Points(
+            lg,
+            new THREE.PointsMaterial({
+              map: STREAKTEX,
+              size: 46,
+              color: lin("#ffc87a"),
+              transparent: true,
+              opacity: 0,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending,
+            }),
+          );
+          scene.add(reflLamp);
+        }
+        function updateCarLights(nf) {
+          const hp = carGlow.geometry.attributes.position.array,
+            tp = tailGlow.geometry.attributes.position.array,
+            bp = brakeGlow.geometry.attributes.position.array,
+            sp = sigGlow.geometry.attributes.position.array,
+            rh = reflHead.geometry.attributes.position.array,
+            rt = reflTail.geometry.attributes.position.array;
+          let h = 0,
+            t = 0,
+            b = 0,
+            s = 0;
+          const blink = Math.floor(SIMT * 2.6) % 2 === 0,
+            set = (a, i, x, y, z) => {
+              a[i * 3] = x;
+              a[i * 3 + 1] = y;
+              a[i * 3 + 2] = z;
+            };
+          for (const n of npcs) {
+            if (h >= 490) break;
+            const dx = n.x - P.x,
+              dy = n.y - P.y;
+            if (dx * dx + dy * dy > 800 * 800) continue;
+            const d = VT[n.type],
+              ground = n.g ? RH[3] : RH[n.r.c],
+              y =
+                ground +
+                (n.type === "bus" ? 2.6 : n.type === "jeep" ? 2.4 : 1.9),
+              fx = n.fx,
+              fy = n.fy,
+              rx = -fy,
+              ry = fx;
+            const single =
+                n.type === "moto" || n.type === "ebike" || n.type === "trike",
+              pairs = single ? [0] : [-(d.w / 2 - 0.8), d.w / 2 - 0.8],
+              fl = d.l / 2 + 0.2;
+            for (const o of pairs) {
+              const hx2 = n.x + fx * fl + rx * o,
+                hz = n.y + fy * fl + ry * o,
+                tx = n.x - fx * fl + rx * o,
+                tz = n.y - fy * fl + ry * o;
+              set(hp, h, hx2, y, hz);
+              set(rh, h, hx2 + fx * 3, ground + 0.12, hz + fy * 3);
+              h++;
+              set(tp, t, tx, y, tz);
+              set(rt, t, tx - fx * 3, ground + 0.12, tz - fy * 3);
+              t++;
+              if (n.brake && b < 495) {
+                set(bp, b, tx - fx * 0.15, y, tz - fy * 0.15);
+                b++;
+              }
+            }
+            // blinkers on the side the vehicle is moving toward
+            const dl = (n.laneT ?? n.lane) - n.lane;
+            if (blink && Math.abs(dl) > 1 && !single && s < 296) {
+              const o = Math.sign(dl) * (d.w / 2 - 0.4);
+              set(
+                sp,
+                s,
+                n.x + fx * (fl - 0.3) + rx * o,
+                y + 0.2,
+                n.y + fy * (fl - 0.3) + ry * o,
+              );
+              s++;
+              set(
+                sp,
+                s,
+                n.x - fx * (fl - 0.3) + rx * o,
+                y + 0.2,
+                n.y - fy * (fl - 0.3) + ry * o,
+              );
+              s++;
+            }
+          }
+          for (const [p, c] of [
+            [carGlow, h],
+            [tailGlow, t],
+            [brakeGlow, b],
+            [sigGlow, s],
+            [reflHead, h],
+            [reflTail, t],
+          ]) {
+            p.geometry.setDrawRange(0, c);
+            p.geometry.attributes.position.needsUpdate = true;
+          }
+          carGlow.material.opacity = nf * 0.95 + (rain.on ? 0.35 : 0);
+          tailGlow.material.opacity = 0.2 + nf * 0.75 + (rain.on ? 0.2 : 0);
+          brakeGlow.material.opacity = 0.85;
+          sigGlow.material.opacity = 0.95;
+          // reflections only show on wet roads, strongest at night
+          const wetL =
+            clamp(1.35 - vcMat.roughness * 1.5, 0, 1) * (0.25 + 0.75 * nf);
+          reflHead.material.opacity = wetL * 0.8;
+          reflTail.material.opacity = wetL * 0.7;
+          reflLamp.material.opacity = wetL * nf * 0.9;
+        }
+
+        // markers for active orders
+        const markers = new Map();
+        function makeMarker(o) {
+          const pick_ = o.stage === "pickup",
+            col = pick_ ? 0x6fbf94 : 0xd9805f,
+            tg = pick_ ? o.A : o.B;
+          const g = new THREE.Group();
+          const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(7, 7, 320, 20, 1, true),
+            new THREE.MeshBasicMaterial({
+              color: col,
+              transparent: true,
+              opacity: 0.28,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+              fog: false,
+              side: THREE.DoubleSide,
+            }),
+          );
+          beam.position.y = 160;
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(30, 34, 40).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({
+              color: col,
+              transparent: true,
+              opacity: 0.85,
+              depthWrite: false,
+            }),
+          );
+          ring.position.y = 0.9;
+          const pin = new THREE.Mesh(
+            new THREE.OctahedronGeometry(3.2),
+            new THREE.MeshLambertMaterial({
+              color: col,
+              emissive: col,
+              emissiveIntensity: 0.5,
+            }),
+          );
+          pin.position.y = 12;
+          const lab = labelSprite(
+            (pick_ ? "PICKUP · " : "DROP · ") + tg.n + " " + o.T.e,
+            pick_ ? "#167a4a" : "#b8401f",
+            "#fff",
+            0.055,
+            false,
+          );
+          lab.position.y = 22;
+          g.add(beam, ring, pin, lab);
+          g.position.set(tg.x, 0, tg.y);
+          g.userData = { pin, stage: o.stage, lab };
+          scene.add(g);
+          return g;
+        }
+        function syncMarkers(t) {
+          const live = new Set();
+          for (const o of active) {
+            live.add(o.id);
+            let m = markers.get(o.id);
+            const tg = o.stage === "pickup" ? o.A : o.B;
+            if (m && (m.userData.stage !== o.stage || m.userData.tg !== tg)) {
+              disposeObj(m);
+              markers.delete(o.id);
+              m = null;
+            }
+            if (!m) {
+              m = makeMarker(o);
+              m.userData.tg = tg;
+              markers.set(o.id, m);
+            }
+            m.userData.pin.rotation.y = t / 600;
+            m.userData.pin.position.y = 12 + Math.sin(t / 300) * 1.5;
+          }
+          for (const [id, m] of markers)
+            if (!live.has(id)) {
+              disposeObj(m);
+              markers.delete(id);
+            }
+        }
+        function disposeObj(o) {
+          scene.remove(o);
+          o.traverse((c) => {
+            if (c.geometry) c.geometry.dispose();
+            if (c.material) {
+              if (c.material.map) c.material.map.dispose();
+              c.material.dispose();
+            }
+          });
+        }
+        function buildRouteMesh() {
+          if (routeMesh) {
+            scene.remove(routeMesh);
+            routeMesh.geometry.dispose();
+            routeMesh = null;
+          }
+          if (!nav) return;
+          const pts = [[P.x, P.y], ...nav.pts.slice(0, 90)];
+          const gb = new GB();
+          const col = [0.2, 0.55, 1];
+          for (let i = 0; i < pts.length - 1; i++) {
+            gb.flatSeg(
+              pts[i][0],
+              pts[i][1],
+              pts[i + 1][0],
+              pts[i + 1][1],
+              3,
+              0.78,
+              col,
+            );
+            gb.disc(pts[i + 1][0], pts[i + 1][1], 1.5, 0.78, col, 6);
+          }
+          routeMesh = new THREE.Mesh(
+            gb.geo(),
+            new THREE.MeshBasicMaterial({
+              vertexColors: true,
+              transparent: true,
+              opacity: 0.7,
+              depthWrite: false,
+            }),
+          );
+          scene.add(routeMesh);
+        }
+
+        // big map image
+        const MS = 0.034;
+        let mapImg = null;
+        function polyPath(g, P) {
+          g.beginPath();
+          g.moveTo(P[0][0], P[0][1]);
+          for (let i = 1; i < P.length; i++) g.lineTo(P[i][0], P[i][1]);
+          g.closePath();
+        }
+        function buildMapImg() {
+          const c = document.createElement("canvas");
+          c.width = Math.ceil(WW * MS);
+          c.height = Math.ceil(WH * MS);
+          const g = c.getContext("2d");
+          g.setTransform(MS, 0, 0, MS, 0, 0);
+          g.fillStyle = "#b8c69f";
+          g.fillRect(0, 0, WW, WH);
+          g.fillStyle = "#e3dfcf";
+          polyPath(g, MMB);
+          g.fill();
+          g.fillStyle = "#7fae67";
+          polyPath(g, LAMESA);
+          g.fill();
+          for (const p of PARKS) {
+            g.fillStyle = "#a7cd8a";
+            g.beginPath();
+            g.arc(p.x, p.y, p.r, 0, 6.2832);
+            g.fill();
+          }
+          g.fillStyle = "#cbd3bf";
+          polyPath(g, AIRPORT);
+          g.fill();
+          g.lineJoin = "round";
+          g.lineCap = "round";
+          g.fillStyle = "#5aa5d4";
+          polyPath(g, BAY);
+          g.fill();
+          polyPath(g, LAKE);
+          g.fill();
+          for (const R of RIVERS) {
+            g.strokeStyle = "#5aa5d4";
+            g.lineWidth = R.w * 2;
+            g.beginPath();
+            R.p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+            g.stroke();
+          }
+          g.strokeStyle = "rgba(255,255,255,.85)";
+          g.lineWidth = 26;
+          g.beginPath();
+          for (const s of SEGS) {
+            if (s.c < 3) continue;
+            g.moveTo(s.ax, s.ay);
+            g.lineTo(s.bx, s.by);
+          }
+          g.stroke();
+          for (const [c, col, w] of [
+            [2, "#ffffff", 70],
+            [1, "#fff3cf", 95],
+            [0, "#f6c444", 130],
+          ]) {
+            g.strokeStyle = "rgba(0,0,0,.25)";
+            g.lineWidth = w + 30;
+            g.beginPath();
+            for (const s of SEGS) {
+              if (s.c !== c) continue;
+              g.moveTo(s.ax, s.ay);
+              g.lineTo(s.bx, s.by);
+            }
+            g.stroke();
+            g.strokeStyle = col;
+            g.lineWidth = w;
+            g.stroke();
+          }
+          mapImg = c;
+        }
+
