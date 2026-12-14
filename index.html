@@ -5687,3 +5687,343 @@ void main(){vec3 d=normalize(vDir);float y=d.y;vec3 col=mix(hor,top,pow(clamp(y,
                 )
                   continue;
                 placed.push([cx, cy, hd * 0.75]);
+                addShop(
+                  gb,
+                  sg,
+                  cx,
+                  cy,
+                  Math.atan2(uy, ux),
+                  fw,
+                  dp,
+                  fl,
+                  side,
+                  r1,
+                  r2,
+                  r3,
+                  ux,
+                  uy,
+                  nx,
+                  ny,
+                );
+                bld.push({
+                  x: cx,
+                  y: cy,
+                  ca: ux,
+                  sa: uy,
+                  hw: fw / 2,
+                  hh: dp / 2,
+                });
+              }
+            }
+          }
+          // 2) everything behind: dense houses, and towers in the business districts
+          const tries = Math.round(220 + dens * 140);
+          for (let n = 0; n < tries; n++) {
+            const x = X0 + R() * CH,
+              y = Y0 + R() * CH;
+            if (isWater(x, y)) continue;
+            const pk = inPark(x, y);
+            if (pk) {
+              if (
+                pk.kind !== "cem" &&
+                R() < 0.75 &&
+                nearestRoadEdge(x, y)[0] > 4
+              )
+                addTree(gb, x, y, R, 1.2);
+              continue;
+            }
+            if (inAirport(x, y) || nearGas(x, y)) continue;
+            const mm = inMM(x, y);
+            if (!mm && R() > 0.3) {
+              if (R() < 0.35 && nearestRoadEdge(x, y)[0] > 4)
+                addTree(gb, x, y, R, 1.3);
+              continue;
+            }
+            const big = mm && R() < dens * 0.22;
+            const w = big ? 50 + R() * 80 : 14 + R() * 18,
+              h = big ? 45 + R() * 65 : 13 + R() * 16,
+              hd = Math.hypot(w, h) / 2;
+            if (!inC(x, y, hd)) continue;
+            const [rd, ang] = nearestRoadEdge(x, y);
+            if (rd < hd + 1) {
+              if (rd > 2 && R() < 0.12 && !big) addTree(gb, x, y, R, 0.8);
+              continue;
+            }
+            if (!free(x, y, hd * 0.8)) continue;
+            placed.push([x, y, hd * 0.8]);
+            if (big) {
+              const wall = hx(CBD_WALL[Math.floor(R() * CBD_WALL.length)]),
+                pod = hx(SHOP_WALL[Math.floor(R() * SHOP_WALL.length)]);
+              addBuilding(
+                gb,
+                x,
+                y,
+                ang,
+                w,
+                h,
+                4 * 8.4,
+                pod,
+                [0.55, 0.56, 0.58],
+              );
+              const ht = (13 + R() * (14 + dens * 26)) * M3,
+                glassy = R() < 0.65,
+                tgb = glassy ? tg : gb,
+                tw = glassy ? [0.85, 0.95, 1] : wall;
+              addBuilding(
+                tgb,
+                x,
+                y,
+                ang,
+                w * 0.66,
+                h * 0.66,
+                ht,
+                tw,
+                [0.5, 0.52, 0.55],
+              );
+              if (R() < 0.4)
+                addBuilding(
+                  tgb,
+                  x,
+                  y,
+                  ang,
+                  w * 0.4,
+                  h * 0.4,
+                  ht * 1.08,
+                  tw,
+                  [0.45, 0.47, 0.5],
+                );
+              else
+                orientedBox(gb, x, y, ang, 7, 7, ht, ht + 5, [0.45, 0.47, 0.5]);
+            } else addHouse(gb, x, y, ang, w, h, R, dens);
+            bld.push({
+              x,
+              y,
+              ca: Math.cos(ang),
+              sa: Math.sin(ang),
+              hw: w / 2,
+              hh: h / 2,
+            });
+          }
+          // 3) electric poles with sagging wires, and sidewalk trees
+          for (const s of segs) {
+            if (s.c === 0) continue;
+            const L = Math.hypot(s.bx - s.ax, s.by - s.ay);
+            if (L < 20) continue;
+            const ux = (s.bx - s.ax) / L,
+              uy = (s.by - s.ay) / L,
+              nx = -uy,
+              ny = ux;
+            const side = s.id % 2 ? 1 : -1,
+              o = side * (s.w / 2 + SWW[s.c] - (s.c === 3 ? 0.6 : 1)),
+              Rs = mulberry(s.id * 17 + 3);
+            let prev = null;
+            for (let d = 6; d < L; d += 46) {
+              const x = s.ax + ux * d + nx * o,
+                y = s.ay + uy * d + ny * o;
+              if (
+                inC(x, y, 0) &&
+                !isWater(x, y) &&
+                !roadAt(x, y) &&
+                inMM(x, y)
+              ) {
+                const b0 = s.c < 3 ? SWH : 0;
+                orientedBox(gb, x, y, 0, 0.6, 0.6, b0, 24, [0.52, 0.49, 0.44]);
+                orientedBox(
+                  gb,
+                  x,
+                  y,
+                  Math.atan2(ny, nx),
+                  4,
+                  0.4,
+                  22,
+                  22.5,
+                  [0.4, 0.36, 0.3],
+                );
+                if (Rs() < 0.18)
+                  orientedBox(
+                    gb,
+                    x + ux * 0.9,
+                    y + uy * 0.9,
+                    0,
+                    1.6,
+                    1.6,
+                    17,
+                    20,
+                    [0.55, 0.57, 0.6],
+                  );
+                bld.push({ x, y, ca: 1, sa: 0, hw: 0.5, hh: 0.5 });
+                if (prev)
+                  for (const k of [-1.9, -1.1, -0.4, 0.4, 1.1, 1.9]) {
+                    const ax = prev[0] + nx * k,
+                      ay = prev[1] + ny * k,
+                      bx = x + nx * k,
+                      by = y + ny * k;
+                    let px = ax,
+                      py = 22.4,
+                      pz = ay;
+                    for (let q = 1; q <= 4; q++) {
+                      const t = q / 4,
+                        wx = ax + (bx - ax) * t,
+                        wz = ay + (by - ay) * t,
+                        wy = 22.4 - Math.sin(t * Math.PI) * 1.4;
+                      wires.push(px, py, pz, wx, wy, wz);
+                      px = wx;
+                      py = wy;
+                      pz = wz;
+                    }
+                  }
+                if (Rs() < 0.75)
+                  for (let c2 = 0; c2 < 3; c2++) {
+                    const tx = x - nx * side * (s.w + SWW[s.c] * 1.6),
+                      ty = y - ny * side * (s.w + SWW[s.c] * 1.6),
+                      y1 = 21.5 - c2 * 1.6,
+                      y2 = 12 + Rs() * 8 + c2;
+                    let px = x,
+                      py = y1,
+                      pz = y;
+                    for (let q = 1; q <= 6; q++) {
+                      const t = q / 6,
+                        wx = x + (tx - x) * t,
+                        wz = y + (ty - y) * t,
+                        wy = y1 + (y2 - y1) * t - Math.sin(t * Math.PI) * 2.2;
+                      wires.push(px, py, pz, wx, wy, wz);
+                      px = wx;
+                      py = wy;
+                      pz = wz;
+                    }
+                  }
+                prev = [x, y];
+              } else prev = null;
+            }
+            if (s.c <= 2)
+              for (let d = 20 + Rs() * 30; d < L; d += 60 + Rs() * 90) {
+                const to = -side * (s.w / 2 + SWW[s.c] * 0.65),
+                  x = s.ax + ux * d + nx * to,
+                  y = s.ay + uy * d + ny * to;
+                if (
+                  inC(x, y, 2) &&
+                  !roadAt(x, y) &&
+                  !isWater(x, y) &&
+                  !obsNear(x, y, 2)
+                )
+                  addTree(gb, x, y, Rs, 0.75);
+              }
+            // vendors on the pole-free side, set back toward the shops so people can still pass
+            if (s.c >= 1 && s.c <= 2 && inMM(s.ax, s.ay)) {
+              const Rv = mulberry(s.id * 53 + 11),
+                vs = -side,
+                vo = vs * (s.w / 2 + SWW[s.c] * 0.72),
+                vnx = nx * vs,
+                vny = ny * vs;
+              for (let d = 35 + Rv() * 60; d < L - 15; d += 110 + Rv() * 170) {
+                if (Rv() > 0.55) continue;
+                const x = s.ax + ux * d + nx * vo,
+                  y = s.ay + uy * d + ny * vo;
+                if (
+                  !inC(x, y, 4) ||
+                  roadAt(x, y) ||
+                  isWater(x, y) ||
+                  obsNear(x, y, 4)
+                )
+                  continue;
+                let near = false;
+                for (const id of cellSegs(x, y)) {
+                  const o = SEGS[id];
+                  if (
+                    o !== s &&
+                    segD(x, y, o.ax, o.ay, o.bx, o.by) < o.w / 2 + SWW[o.c] + 3
+                  ) {
+                    near = true;
+                    break;
+                  }
+                }
+                if (near) continue;
+                const kind = ["fishball", "fishball", "taho", "fruit", "balut"][
+                  Math.floor(Rv() * 5)
+                ];
+                addVendor(gb, sg, x, y, ux, uy, vnx, vny, kind, Rv);
+                bld.push({ x, y, ca: ux, sa: uy, hw: 2.4, hh: 1.5 });
+              }
+            }
+          }
+          const mesh = new THREE.Mesh(gb.geo(), bMat);
+          mesh.castShadow = mesh.receiveShadow = true;
+          scene.add(mesh);
+          const smesh = new THREE.Mesh(sg.geo(), sMat);
+          smesh.receiveShadow = true;
+          scene.add(smesh);
+          const tmesh = tg.p.length ? new THREE.Mesh(tg.geo(), gMat) : null;
+          if (tmesh) {
+            tmesh.castShadow = tmesh.receiveShadow = true;
+            scene.add(tmesh);
+          }
+          let wire = null;
+          if (wires.length) {
+            const wg = new THREE.BufferGeometry();
+            wg.setAttribute(
+              "position",
+              new THREE.Float32BufferAttribute(wires, 3),
+            );
+            wire = new THREE.LineSegments(wg, WIREMAT);
+            scene.add(wire);
+          }
+          chunks.set(ci * 1000 + cj, { mesh, smesh, tmesh, wire, bld });
+        }
+        const viewDist = () => (GFX.hi ? 1500 : 980);
+        function updateChunks(force) {
+          const ci = Math.floor(P.x / CH),
+            cj = Math.floor(P.y / CH);
+          let made = 0;
+          // load every chunk whose square lies within view distance (shorter in Fast mode, hidden by the fog)
+          const VR = viewDist(),
+            rect = (i, j) =>
+              Math.hypot(
+                Math.max(i * CH - P.x, 0, P.x - (i + 1) * CH),
+                Math.max(j * CH - P.y, 0, P.y - (j + 1) * CH),
+              );
+          const want = [];
+          for (let j = cj - 2; j <= cj + 2; j++)
+            for (let i = ci - 2; i <= ci + 2; i++) {
+              if (i < 0 || j < 0 || i * CH > WW || j * CH > WH) continue;
+              if (rect(i, j) > VR) continue;
+              if (!chunks.has(i * 1000 + j))
+                want.push([i, j, Math.abs(i - ci) + Math.abs(j - cj)]);
+            }
+          want.sort((a, b) => a[2] - b[2]);
+          for (const [i, j] of want) {
+            if (!force && made >= 1) break;
+            genChunk(i, j);
+            made++;
+          }
+          for (const [k, c] of chunks) {
+            const i = Math.floor(k / 1000),
+              j = k % 1000;
+            if (Math.abs(i - ci) > 3 || Math.abs(j - cj) > 3) {
+              for (const m of [c.mesh, c.smesh, c.tmesh, c.wire])
+                if (m) {
+                  scene.remove(m);
+                  m.geometry.dispose();
+                }
+              chunks.delete(k);
+            }
+          }
+        }
+        function hitBuilding(x, y) {
+          const ci = Math.floor(x / CH),
+            cj = Math.floor(y / CH);
+          for (let j = cj - 1; j <= cj + 1; j++)
+            for (let i = ci - 1; i <= ci + 1; i++) {
+              const c = chunks.get(i * 1000 + j);
+              if (!c) continue;
+              for (const b of c.bld) {
+                const dx = x - b.x,
+                  dy = y - b.y;
+                const lx = dx * b.ca + dy * b.sa,
+                  ly = -dx * b.sa + dy * b.ca;
+                if (Math.abs(lx) < b.hw + 1.2 && Math.abs(ly) < b.hh + 1.2)
+                  return true;
+              }
+            }
+          return false;
+        }
+
