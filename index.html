@@ -749,3 +749,266 @@
         place-items: center;
         padding: 16px;
       }
+      /* modal / phone app */
+      #modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(5, 10, 15, 0.55);
+        display: grid;
+        place-items: center;
+        padding: 16px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      .phone {
+        width: min(100%, 430px);
+        max-height: min(88vh, 760px);
+        display: flex;
+        flex-direction: column;
+        background: var(--panel-solid);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      }
+      .phead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 16px;
+        background: #0f1c28;
+        border-bottom: 1px solid var(--line);
+      }
+      .phead h2 {
+        margin: 0;
+        font-family: var(--display);
+        font-weight: 400;
+        font-size: 19px;
+        color: var(--jeep);
+      }
+      .x {
+        background: none;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        width: 34px;
+        height: 34px;
+        font-size: 18px;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        padding: 8px 10px 0;
+      }
+      .tab {
+        flex: 1;
+        background: none;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        padding: 8px 4px;
+        font-weight: 800;
+        color: var(--mut);
+        font-size: 14px;
+      }
+      .tab.on {
+        color: var(--text);
+        border-color: var(--jeep);
+      }
+      .pbody {
+        overflow: auto;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .card {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px;
+        display: grid;
+        gap: 6px;
+      }
+      .card .h {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-weight: 800;
+        font-size: 15px;
+      }
+      .pay {
+        font-family: var(--display);
+        font-size: 20px;
+        color: var(--jeep);
+        font-variant-numeric: tabular-nums;
+      }
+      .route {
+        display: grid;
+        grid-template-columns: 14px 1fr;
+        gap: 2px 8px;
+        font-size: 14px;
+        align-items: center;
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--go);
+      }
+      .dot.d {
+        background: var(--drop);
+      }
+      .route span {
+        min-width: 0;
+      }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        color: var(--mut);
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .act {
+        display: flex;
+        gap: 8px;
+      }
+      .btn {
+        flex: 1;
+        border: 0;
+        border-radius: 10px;
+        padding: 10px;
+        font-weight: 800;
+        font-size: 15px;
+        background: var(--go);
+        color: #062414;
+      }
+      .btn.alt {
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--text);
+      }
+      .btn.warn {
+        background: rgba(212, 106, 114, 0.2);
+        color: #ffb3ba;
+      }
+      .btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .empty {
+        color: var(--mut);
+        text-align: center;
+        padding: 24px 8px;
+        font-weight: 600;
+      }
+      .note {
+        color: var(--mut);
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.35;
+      }
+      .uprow {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 10px;
+        align-items: center;
+      }
+      .pips {
+        display: flex;
+        gap: 3px;
+      }
+      .pips i {
+        width: 16px;
+        height: 6px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.15);
+      }
+      .pips i.on {
+        background: var(--jeep);
+      }
+      .mprog {
+        height: 6px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+      }
+      .mprog i {
+        display: block;
+        height: 100%;
+        background: var(--go);
+      }
+      .specs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px 12px;
+      }
+      .spec {
+        display: grid;
+        grid-template-columns: 76px 1fr;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--mut);
+      }
+      .card.cur {
+        border-color: var(--jeep);
+        box-shadow: 0 0 0 1px var(--jeep);
+      }
+      #motoName {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--jeep);
+        letter-spacing: 0.03em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stat {
+        display: flex;
+        justify-content: space-between;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat span {
+        color: var(--mut);
+      }
+      .swatches {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .sw {
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        border: 2px solid var(--line);
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 800;
+        color: #fff;
+        text-shadow: 0 1px 2px #000;
+      }
+      .sw.on {
+        border-color: var(--jeep);
+        box-shadow: 0 0 0 2px var(--jeep);
+      }
+      .citygrid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      .citygrid span {
+        font-size: 12px;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.07);
+        color: var(--mut);
+      }
+      .citygrid span.on {
+        background: rgba(111, 191, 148, 0.2);
+        color: var(--go);
+      }
+
