@@ -8,3 +8,6 @@ A 3D motorbike delivery game set in Cavite, Philippines. Ride around, pick up or
 - Delivery orders and wallet
 - Traffic, pedestrians and sidewalk vendors
 - Photo mode and touch controls
+
+## Live Demo
+https://cavite-rush.vercel.app
